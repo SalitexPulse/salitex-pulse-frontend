@@ -108,7 +108,7 @@ for (const [name, ua, w, h, mobile, label, iconClass] of DEVICES) {
   );
   // forgot sheet and the "open with" prompt wording (the sheet uses the same helper)
   await page.screenshot({
-    path: `C:/Users/User/STL/Salitex/salitex-pulseboard/docs/round5/screens/biometric_${name}.png`,
+    path: `C:/Users/User/STL/Salitex/Frontend/docs/round5/screens/biometric_${name}.png`,
     clip: { x: 0, y: 0, width: w, height: Math.min(h, 900) },
   });
   await ctx.close();

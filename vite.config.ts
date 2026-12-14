@@ -13,7 +13,7 @@ import { VitePWA } from "vite-plugin-pwa";
 export default defineConfig({
   vite: {
     // dev only: the portal talks to the STL server on the same address (cookies, no CORS).
-    // Start the server with `npm run dev:api` in ../Dashboard (port 8787) or `npm run dev:api:neon`.
+    // Start the server with `npm run dev:api` in ../Backend (port 8787) or `npm run dev:api:neon`.
     server: { proxy: { "/api": { target: process.env["PULSE_API"] ?? "http://127.0.0.1:8787" } } },
     plugins: [
       VitePWA({

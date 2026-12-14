@@ -3,6 +3,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { money } from "@/data/queries";
+import { NotLiveBlock, NotLivePill } from "./not-live";
+import type { FieldSource } from "@/lib/pulse/not-live";
 import {
   adsMonth,
   channels,
@@ -12,6 +14,7 @@ import {
   longDay,
   mixRows,
   onlineRows,
+  notLive,
   reportAlerts,
   stockView,
   targetPace,
@@ -20,10 +23,11 @@ import {
   reportQuery,
 } from "@/data/report";
 import { useQuery } from "@tanstack/react-query";
-import { useReport, useLayers } from "./hooks";
+import { useReport, useLayers, useLayerActions } from "./hooks";
 import { Card } from "./visuals";
 import { Donut, DotStrip, Sparkline } from "./graphics";
 import { PanelFrame } from "./panel-frame";
+import { DefaultTrend } from "./window-trend";
 
 const n = (v: number | null | undefined) =>
   v == null ? "–" : Math.round(v).toLocaleString("en-PK");
@@ -36,6 +40,8 @@ const launchedLabel = (d: string) =>
     month: "short",
     year: "numeric",
   });
+const monthOf = (d: string) =>
+  new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
 export function SourceChip({ r }: { r: ReportData }) {
   return (
     <span className="src-chip">
@@ -51,15 +57,20 @@ export function Mini({
   title,
   value,
   tone,
+  source,
 }: {
   title: string;
   value: ReactNode;
   tone?: "bad" | "good" | undefined;
+  /** the field's source from the server: when it is not live, a dash and the grey pill replace the number */
+  source?: FieldSource | undefined;
 }) {
+  const dead = source?.status === "not_live";
   return (
     <div className="mini-stat">
       <small>{title}</small>
-      <div className={`editorial ${tone ?? ""}`}>{value}</div>
+      <div className={`editorial ${dead ? "" : (tone ?? "")}`}>{dead ? "–" : value}</div>
+      {dead ? <NotLivePill source={source} /> : null}
     </div>
   );
 }
@@ -89,6 +100,7 @@ function Bars({
           style={{ "--h": `${Math.max(2, (v / max) * 100)}%`, "--i": i } as CSSProperties}
           title={`${labels[i]} · ${format(v)}`}
           aria-label={`${labels[i]}: ${format(v)}`}
+          data-zoom=""
           onClick={() => onPick?.(i)}
         >
           <i />
@@ -100,15 +112,17 @@ function Bars({
 
 function PaceCard() {
   const { data: r } = useReport();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const t = targetPace(r);
-  const daysLeft = Math.round(t.remaining / t.remainingPerDay);
+  const [yy, mm] = r.reportDate.split("-").map(Number);
+  const daysInMonth = new Date(yy!, mm!, 0).getDate();
   const left = Math.max(0, t.monthly - t.achieved);
+  const ahead = t.forecastGap >= 0;
   return (
     <Card
       title="Month target"
       tone="rose"
-      meta={`${r.daily.length} of ${r.daily.length + daysLeft} days`}
+      meta={`${Number(r.reportDate.slice(8, 10))} of ${daysInMonth} days`}
       onClick={() => open("r-target")}
       className="pace-card"
     >
@@ -130,7 +144,11 @@ function PaceCard() {
           </small>
           <div className="pace-need">
             <span>
-              Needs <strong className="bad">{money(t.remainingPerDay)}</strong> a day
+              Needs{" "}
+              <strong className={t.remainingPerDay > t.avgPerDay ? "bad" : "good"}>
+                {money(t.remainingPerDay)}
+              </strong>{" "}
+              a day
             </span>
             <span>
               Doing <strong>{money(t.avgPerDay)}</strong> a day
@@ -147,7 +165,9 @@ function PaceCard() {
           </div>
           <small className="forecast-label">
             Forecast {money(t.forecast)} ·{" "}
-            <strong className="bad">{money(Math.abs(t.forecastGap))} short</strong>
+            <strong className={ahead ? "good" : "bad"}>
+              {money(Math.abs(t.forecastGap))} {ahead ? "ahead" : "short"}
+            </strong>
           </small>
         </div>
       </div>
@@ -157,7 +177,7 @@ function PaceCard() {
 
 function YesterdayCard() {
   const { data: r } = useReport();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const y = yesterday(r);
   const mix = r.mixYesterday;
   const stitched = mix["Stitched"] ?? 0;
@@ -232,7 +252,7 @@ function ChannelWheel({ onPick }: { onPick: (platform: string) => void }) {
         orders
       </text>
       <text x="170" y="147" textAnchor="middle" className="wheel-hub-sub">
-        {money(c.value)}
+        {money(r.target.achieved)}
       </text>
       {c.rows.map((p, i) => {
         const s = spots[i] ?? spots[0]!;
@@ -243,6 +263,7 @@ function ChannelWheel({ onPick }: { onPick: (platform: string) => void }) {
             tabIndex={0}
             className="wheel-node"
             aria-label={`${p.platform}: ${money(p.value)}`}
+            data-zoom=""
             onClick={() => onPick(p.platform)}
             onKeyDown={(e) => {
               if (e.key === "Enter") onPick(p.platform);
@@ -267,7 +288,7 @@ function ChannelWheel({ onPick }: { onPick: (platform: string) => void }) {
 
 export function ReportToday() {
   const { data: r } = useReport();
-  const { open, prefetch } = useLayers();
+  const { open, prefetch } = useLayerActions();
   const lastDate = r.daily[r.daily.length - 1]?.date;
   return (
     <div className="dashboard-main report-today" onPointerEnter={prefetch} onTouchStart={prefetch}>
@@ -301,7 +322,7 @@ export function ReportToday() {
         <Card
           title="Where orders come from"
           tone="emerald"
-          meta="November so far"
+          meta={`${monthOf(r.reportDate)} so far`}
           className="wheel-card"
         >
           <ChannelWheel onPick={(p) => open("r-channels", p)} />
@@ -313,7 +334,7 @@ export function ReportToday() {
 
 export function ReportSales() {
   const { data: r } = useReport();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const ch = channels(r);
   const ads = adsMonth(r);
   const y = yesterday(r);
@@ -322,7 +343,7 @@ export function ReportSales() {
   return (
     <>
       <div className="section-metrics">
-        <Mini title="November sales, Rs" value={n(r.target.achieved)} />
+        <Mini title={`${monthOf(r.reportDate)} sales, Rs`} value={n(r.target.achieved)} />
         <Mini title="Suits sold" value={n(r.target.units)} />
         <Mini title="Yesterday" value={money(y.value)} />
       </div>
@@ -344,6 +365,7 @@ export function ReportSales() {
           color="var(--emerald)"
           height={48}
           format={(v) => `${Math.round(v)} suits`}
+          onPick={(i) => open("r-days", r.daily[i]?.date)}
         />
       </Card>
       <Card title="What sold" tone="saffron" meta="share of suits · yesterday vs the month">
@@ -403,27 +425,36 @@ export function ReportSales() {
             />
           </div>
         </Card>
-        <Card title="Returned" tone="emerald" meta="GTech, November">
-          <p className="editorial yday-big">{money(ads.gtechReturn)}</p>
-          <small className="bad">
-            {ads.returnPct.toFixed(1)}% of {money(ads.gtechSale)} sold
-          </small>
-          <div className="return-donut">
-            <Donut
-              size={96}
-              stroke={13}
-              center={`${Math.round(ads.returnPct)}%`}
-              sub="back"
-              parts={[
-                { value: ads.gtechReturn, color: "var(--bad-ink)", label: "Returned" },
-                {
-                  value: Math.max(0, ads.gtechSale - ads.gtechReturn),
-                  color: "var(--section)",
-                  label: "Kept",
-                },
-              ]}
+        <Card title="Returned" tone="emerald" meta={`GTech, ${monthOf(r.reportDate)}`}>
+          {ads.gtechSale == null || ads.gtechReturn == null || ads.returnPct == null ? (
+            <NotLiveBlock
+              source={r.fieldSources?.["online[].gtechSale"]}
+              what="Sales and returns from the G-Tech shops appear here once G-Tech is connected."
             />
-          </div>
+          ) : (
+            <>
+              <p className="editorial yday-big">{money(ads.gtechReturn)}</p>
+              <small className="bad">
+                {ads.returnPct.toFixed(1)}% of {money(ads.gtechSale)} sold
+              </small>
+              <div className="return-donut">
+                <Donut
+                  size={96}
+                  stroke={13}
+                  center={`${Math.round(ads.returnPct)}%`}
+                  sub="back"
+                  parts={[
+                    { value: ads.gtechReturn, color: "var(--bad-ink)", label: "Returned" },
+                    {
+                      value: Math.max(0, ads.gtechSale - ads.gtechReturn),
+                      color: "var(--section)",
+                      label: "Kept",
+                    },
+                  ]}
+                />
+              </div>
+            </>
+          )}
         </Card>
       </div>
       <Card
@@ -437,6 +468,7 @@ export function ReportSales() {
               type="button"
               className="channel-card"
               key={p.platform}
+              data-zoom=""
               onClick={() => open("r-channels", p.platform)}
             >
               <span>{p.platform.replace(" (units)", "")}</span>
@@ -467,22 +499,44 @@ function MiniBars({ values }: { values: number[] }) {
 export function ReportAdsTop() {
   const { data: r } = useReport();
   const a = adsMonth(r);
+  const fs = r.fieldSources ?? {};
+  const rs = (x: number | null, f: (v: number) => string) => (x == null ? "–" : f(x));
   return (
     <>
       <div className="section-metrics">
-        <Mini title="Ad spend" value={money(a.spend)} />
-        <Mini title="Cost of sales" value={`${a.costPct.toFixed(0)}%`} />
-        <Mini title="Per order" value={`Rs ${n(a.cpo)}`} />
+        <Mini title="Ad spend" value={money(a.spend)} source={fs["online[].spend"]} />
+        <Mini
+          title="Cost of sales"
+          value={rs(a.costPct, (v) => `${v.toFixed(0)}%`)}
+          source={fs["online[].spend"]}
+        />
+        <Mini
+          title="Per order"
+          value={rs(a.cpo, (v) => `Rs ${n(v)}`)}
+          source={fs["online[].spend"]}
+        />
       </div>
       <div className="section-metrics">
-        <Mini title="Conversion" value={`${a.crPct.toFixed(2)}%`} />
-        <Mini title="Visitors" value={`${(a.traffic / 1000).toFixed(0)}k`} />
-        <Mini title="Return on spend" value={`${a.roi.toFixed(1)}×`} />
+        <Mini title="Conversion" value={rs(a.crPct, (v) => `${v.toFixed(2)}%`)} />
+        <Mini title="Visitors" value={rs(a.traffic, (v) => `${(v / 1000).toFixed(0)}k`)} />
+        <Mini
+          title="Return on spend"
+          value={rs(a.roi, (v) => `${v.toFixed(1)}×`)}
+          source={fs["online[].spend"]}
+        />
       </div>
       <div className="section-metrics">
-        <Mini title="Average order" value={`Rs ${n(a.aov)}`} />
-        <Mini title="Suits per order" value={a.upt.toFixed(2)} />
-        <Mini title="Price per suit" value={`Rs ${n(a.asp)}`} />
+        <Mini
+          title="Average order"
+          value={rs(a.aov, (v) => `Rs ${n(v)}`)}
+          source={fs["online[].finalNet"]}
+        />
+        <Mini title="Suits per order" value={rs(a.upt, (v) => v.toFixed(2))} />
+        <Mini
+          title="Price per suit"
+          value={rs(a.asp, (v) => `Rs ${n(v)}`)}
+          source={fs["online[].finalNet"]}
+        />
       </div>
     </>
   );
@@ -493,20 +547,27 @@ export function adsDays(r: ReportData, target: number) {
     perDay: onlineRows(r).map((x) => ({
       day: x.date,
       costPct: x.costPct == null ? null : Math.round(x.costPct * 10) / 10,
-      spend: x.spend,
-      net: x.finalNet,
+      spend: x.spend ?? 0,
+      net: x.finalNet ?? 0,
     })),
   };
 }
 
 export function ReportCollections() {
   const { data: r } = useReport();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const cols = collectionsView(r);
   const flagged = cols.flatMap((c) =>
     c.designs.filter((d) => designFlags(d, c.ageDays).includes("sells out soon")),
   );
   const pl = r.printedLawn;
+  if (!cols.length)
+    return (
+      <NotLiveBlock
+        source={r.fieldSources?.["collections"]}
+        what="The collection reports (sold, left, selling out, printed lawn) appear here once the Shopify collection names and the stock added at launch are available."
+      />
+    );
   return (
     <>
       <div className="section-metrics">
@@ -524,6 +585,7 @@ export function ReportCollections() {
             type="button"
             key={c.name}
             className="col-card glass-card saffron interactive-card"
+            data-zoom=""
             onClick={() => open("r-collections", c.name)}
           >
             <Donut
@@ -558,7 +620,7 @@ export function ReportCollections() {
       <Card
         title="Printed lawn"
         tone="saffron"
-        meta={`${n(pl.daily.reduce((s, d) => s + d.qty, 0))} suits in November`}
+        meta={`${n(pl.daily.reduce((s, d) => s + d.qty, 0))} suits in ${monthOf(r.reportDate)}`}
       >
         <Bars
           values={pl.daily.map((d) => d.qty)}
@@ -589,23 +651,32 @@ export function ReportCollections() {
 
 export function ReportStock() {
   const { data: r } = useReport();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const s = stockView(r);
   const maxType = Math.max(...s.types.map((t) => t.afterDiscount), 1);
   const maxCat = Math.max(...s.categories.map((c) => c.qty), 1);
+  const fs = r.fieldSources ?? {};
   return (
     <>
-      <div
-        className="stock-alert"
-        role="button"
-        tabIndex={0}
-        onClick={() => open("r-stock")}
-        onKeyDown={(e) => e.key === "Enter" && open("r-stock")}
-      >
-        <strong className="editorial">{n(Math.abs(s.totals.diff))}</strong>
-        <span>pieces: GTech and the website are not the same</span>
-        <ArrowUpRight size={16} />
-      </div>
+      {s.totals.diff == null ? (
+        <NotLiveBlock
+          source={fs["stockByLocation[].gtechQty"]}
+          what="Whether G-Tech and the website agree appears here once G-Tech is connected."
+        />
+      ) : (
+        <div
+          className="stock-alert"
+          role="button"
+          tabIndex={0}
+          data-zoom=""
+          onClick={() => open("r-stock")}
+          onKeyDown={(e) => e.key === "Enter" && open("r-stock")}
+        >
+          <strong className="editorial">{n(Math.abs(s.totals.diff))}</strong>
+          <span>pieces: GTech and the website are not the same</span>
+          <ArrowUpRight size={16} />
+        </div>
+      )}
       <div className="section-metrics">
         <Mini title="Pieces" value={n(s.totals.qty)} />
         <Mini title="Retail value" value={money(s.totals.retail)} />
@@ -624,7 +695,11 @@ export function ReportStock() {
               <span style={{ width: `${(t.afterDiscount / maxType) * 100}%` }} />
             </div>
             <strong>{money(t.afterDiscount)}</strong>
-            <em className={t.qtyChange < 0 ? "bad" : t.qtyChange > 0 ? "good" : ""}>
+            <em
+              className={
+                t.qtyChange == null ? "" : t.qtyChange < 0 ? "bad" : t.qtyChange > 0 ? "good" : ""
+              }
+            >
               {t.qtyChange ? signed(t.qtyChange) : "–"}
             </em>
           </div>
@@ -635,6 +710,12 @@ export function ReportStock() {
         tone="plum"
         meta="pieces in stock · the dot is what is live"
       >
+        {!s.categories.length && (
+          <NotLiveBlock
+            source={fs["stockByCategory"]}
+            what="Stock by category follows Rasheed's own category list, which is not in Shopify yet."
+          />
+        )}
         {s.categories.map((c) => (
           <div className="stock-row cat" key={c.category}>
             <span>{c.category.toLowerCase()}</span>
@@ -668,14 +749,14 @@ function LocationRows() {
           <span>{l.location.replace("Outlet - ", "")}</span>
           <strong>{n(l.qty)}</strong>
           <small>GTech {n(l.gtechQty)}</small>
-          <em className="bad">{signed(l.diff)}</em>
+          {l.diff != null && <em className="bad">{signed(l.diff)}</em>}
         </div>
       ))}
       <div className="loc-row total">
         <span>Total</span>
         <strong>{n(s.totals.qty)}</strong>
         <small>GTech {n(s.totals.gtechQty)}</small>
-        <em className="bad">{signed(s.totals.diff)}</em>
+        {s.totals.diff != null && <em className="bad">{signed(s.totals.diff)}</em>}
       </div>
     </div>
   );
@@ -683,9 +764,9 @@ function LocationRows() {
 
 export function RailChannels({ precise = false }: { precise?: boolean }) {
   const { data: r } = useReport();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const c = channels(r);
-  const max = Math.max(...c.rows.map((p) => p.value), 1);
+  const max = Math.max(...c.rows.map((p) => p.value ?? 0), 1);
   return (
     <div className="rail-channels">
       {c.rows.map((p) => (
@@ -693,11 +774,12 @@ export function RailChannels({ precise = false }: { precise?: boolean }) {
           type="button"
           className="rail-channel"
           key={p.platform}
+          data-zoom=""
           onClick={() => open("r-channels", p.platform)}
         >
           <span>{p.platform.replace(" (units)", "")}</span>
           <div className="bar-list-track">
-            <span style={{ width: `${(p.value / max) * 100}%` }} />
+            <span style={{ width: `${((p.value ?? 0) / max) * 100}%` }} />
           </div>
           <strong>{money(p.value, precise)}</strong>
         </button>
@@ -724,6 +806,7 @@ function DaysTable({ r, onPick }: { r: ReportData; onPick: (date: string) => voi
           <tr
             key={d.date}
             tabIndex={0}
+            data-inner=""
             onClick={() => onPick(d.date)}
             onKeyDown={(e) => e.key === "Enter" && onPick(d.date)}
           >
@@ -744,7 +827,7 @@ function DaysTable({ r, onPick }: { r: ReportData; onPick: (date: string) => voi
   );
 }
 
-function DayBody({ r, date }: { r: ReportData; date: string }) {
+export function DayBody({ r, date }: { r: ReportData; date: string }) {
   const i = r.daily.findIndex((d) => d.date === date);
   const o = onlineRows(r)[i];
   const d = r.daily[i];
@@ -752,6 +835,7 @@ function DayBody({ r, date }: { r: ReportData; date: string }) {
   const sana = r.sanaullah[i];
   const daraz = r.daraz[i];
   const laam = r.laam[i];
+  const fs = r.fieldSources ?? {};
   return (
     <>
       <div className="section-metrics">
@@ -760,24 +844,29 @@ function DayBody({ r, date }: { r: ReportData; date: string }) {
         <Mini title="Net sale" value={money(o.net)} />
       </div>
       <div className="section-metrics">
-        <Mini title="Ad spend" value={money(o.spend)} />
-        <Mini title="Cost of sales" value={pct1(o.costPct)} />
-        <Mini title="Per order" value={`Rs ${n(o.cpo)}`} />
+        <Mini title="Ad spend" value={money(o.spend)} source={fs["online[].spend"]} />
+        <Mini title="Cost of sales" value={pct1(o.costPct)} source={fs["online[].spend"]} />
+        <Mini title="Per order" value={`Rs ${n(o.cpo)}`} source={fs["online[].spend"]} />
       </div>
       <div className="section-metrics">
         <Mini title="Visitors" value={n(o.traffic)} />
         <Mini title="Conversion" value={o.crPct == null ? "–" : `${o.crPct.toFixed(2)}%`} />
-        <Mini title="Average order" value={`Rs ${n(o.aov)}`} />
+        <Mini title="Average order" value={`Rs ${n(o.aov)}`} source={fs["online[].finalNet"]} />
       </div>
       <h3 className="panel-h">GTech</h3>
       <div className="section-metrics">
-        <Mini title="Sold" value={o.gtechSale == null ? "not entered" : money(o.gtechSale)} />
+        <Mini
+          title="Sold"
+          value={o.gtechSale == null ? "–" : money(o.gtechSale)}
+          source={fs["online[].gtechSale"]}
+        />
         <Mini
           title="Returned"
           value={o.gtechReturn == null ? "–" : money(o.gtechReturn)}
           tone={o.returnPct != null && o.returnPct > 25 ? "bad" : undefined}
+          source={fs["online[].gtechReturn"]}
         />
-        <Mini title="Return rate" value={pct1(o.returnPct)} />
+        <Mini title="Return rate" value={pct1(o.returnPct)} source={fs["online[].gtechSale"]} />
       </div>
       <h3 className="panel-h">Marketplaces this day</h3>
       <div className="section-metrics">
@@ -789,7 +878,11 @@ function DayBody({ r, date }: { r: ReportData; date: string }) {
           title="Daraz"
           value={daraz && daraz.orders ? `${daraz.orders} · ${money(daraz.value)}` : "none"}
         />
-        <Mini title="LAAM" value={laam ? `${laam.units} units · ${money(laam.value)}` : "none"} />
+        <Mini
+          title="LAAM"
+          value={laam ? `${laam.units} units · ${money(laam.value)}` : "–"}
+          source={fs["laam"]}
+        />
       </div>
     </>
   );
@@ -799,7 +892,7 @@ function ChannelBody({ r, platform }: { r: ReportData; platform: string }) {
   const c = channels(r);
   const p = c.rows.find((x) => x.platform === platform);
   if (!p) return null;
-  const rows: { date: string; a: number; b: number }[] =
+  const rows: { date: string; a: number; b: number | null }[] =
     platform === "Online"
       ? onlineRows(r).map((x) => ({ date: x.date, a: x.orders, b: x.finalNet }))
       : platform === "Sanaullah"
@@ -807,21 +900,43 @@ function ChannelBody({ r, platform }: { r: ReportData; platform: string }) {
         : platform === "Daraz"
           ? r.daraz.map((x) => ({ date: x.date, a: x.orders, b: x.value }))
           : r.laam.map((x) => ({ date: x.date, a: x.units, b: x.value }));
-  const spend = p.spend ?? Math.round(p.value * (p.spendPct / 100));
+  const fs = r.fieldSources ?? {};
+  const spend =
+    p.spend ??
+    (p.value != null && p.spendPct != null ? Math.round(p.value * (p.spendPct / 100)) : null);
+  const src = fs[`platforms.${platform.replace(" (units)", "")}`];
   return (
     <>
       <div className="section-metrics">
-        <Mini title={p.platform.startsWith("LAAM") ? "Units" : "Orders"} value={n(p.orders)} />
-        <Mini title="Sales" value={money(p.value)} />
-        <Mini title="Ad spend" value={`${money(spend)} · ${p.spendPct}%`} />
+        <Mini
+          title={p.platform.startsWith("LAAM") ? "Units" : "Orders"}
+          value={n(p.orders)}
+          source={platform === "LAAM (units)" ? src : undefined}
+        />
+        <Mini
+          title="Sales"
+          value={money(p.value)}
+          source={platform === "Online" ? fs["online[].finalNet"] : src}
+        />
+        <Mini
+          title="Ad spend"
+          value={spend == null ? "–" : `${money(spend)} · ${p.spendPct}%`}
+          source={
+            platform === "Online"
+              ? fs["online[].spend"]
+              : platform === "LAAM (units)"
+                ? src
+                : undefined
+          }
+        />
       </div>
-      {p.spend == null && (
+      {p.spend == null && p.value != null && p.spendPct != null && (
         <p className="panel-note">
           LAAM’s spend is blank in Rasheed’s summary; this is {p.spendPct}% of sales, his own rate.
         </p>
       )}
       <Bars
-        values={rows.map((x) => x.b)}
+        values={rows.map((x) => x.b ?? 0)}
         labels={rows.map((x) => dayLabel(x.date))}
         format={(v) => money(v)}
       />
@@ -921,6 +1036,7 @@ function CollectionsList({ r, onPick }: { r: ReportData; onPick: (name: string) 
           <tr
             key={c.name}
             tabIndex={0}
+            data-inner=""
             onClick={() => onPick(c.name)}
             onKeyDown={(e) => e.key === "Enter" && onPick(c.name)}
           >
@@ -950,8 +1066,21 @@ export function ReportDetails() {
   const { search, update, open } = useLayers();
   const panel = search.panel;
   const row = search.row;
-  if (!panel || !(panel.startsWith("r-") || panel === "alerts")) return null;
-  if (!r) return null;
+  if (panel && !(panel.startsWith("r-") || panel === "alerts")) return null; // another window's panel
+  // closed: keep the frame mounted (empty) so a window that is leaving can finish its exit animation (returning null here cut it short)
+  if (!panel || !r)
+    return (
+      <PanelFrame
+        panel={undefined}
+        row={undefined}
+        title=""
+        tone="rose"
+        root="Today"
+        onBack={() => {}}
+      >
+        {null}
+      </PanelFrame>
+    );
   const back = () => {
     const { row: _row, q: _q, ...rest } = search;
     update(rest);
@@ -1024,12 +1153,13 @@ export function ReportDetails() {
     title = "Needs attention";
     body = (
       <div>
-        {reportAlerts(r).map((a) => (
+        {reportAlerts(r).map((a, i) => (
           <div
             role="button"
             tabIndex={0}
             className="alert-item"
-            key={a.id}
+            key={`${a.id}-${i}`}
+            data-zoom=""
             onClick={() => open(a.card)}
             onKeyDown={(e) => e.key === "Enter" && open(a.card)}
           >
@@ -1051,10 +1181,11 @@ export function ReportDetails() {
       tone={tone}
       root="Today"
       subtitle={`${r.source} · ${r.reportDate}`}
-      source="REPORT · 27 NOV"
+      source={`REPORT · ${new Date(`${r.reportDate}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }).toUpperCase()}`}
       crumb={CRUMBS[panel] ?? panel}
       onBack={back}
     >
+      <DefaultTrend panel={panel} row={row} />
       {body}
     </PanelFrame>
   );

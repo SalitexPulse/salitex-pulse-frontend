@@ -40,8 +40,8 @@ describe("Dashboard rules", () => {
     expect(coverStatus(6.9)).toBe("red");
     expect(coverStatus(7)).toBe("amber");
   });
-  it("shows null as not connected, never zero", () => {
-    expect(money(null)).toBe("not connected");
+  it("shows null as a dash (the pill says why), never zero", () => {
+    expect(money(null)).toBe("–");
     expect(money(0)).toBe("Rs 0");
   });
   it("formats whole rupees as lakh and crore", () => {

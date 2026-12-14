@@ -73,6 +73,11 @@ describe("Basit's targets live on the server", () => {
     expect(cleanEcomSettings({ coverRedDays: 91 }, cur)).toHaveProperty("error");
     expect(cleanEcomSettings({ deliveryPromiseDays: 31 }, cur)).toHaveProperty("error");
     expect(cleanEcomSettings({ adCostTargetPct: 101 }, cur)).toHaveProperty("error");
+    expect(cleanEcomSettings({ monthlySalesTarget: 999_999 }, cur)).toHaveProperty("error");
+    expect(cleanEcomSettings({ monthlySalesTarget: 2_000_000_000 }, cur)).toHaveProperty("error");
+    expect(cleanEcomSettings({ monthlySalesTarget: 60_000_000 }, cur)).toEqual({
+      value: expect.objectContaining({ monthlySalesTarget: 60_000_000 }),
+    });
     expect(cleanEcomSettings({ quietStart: "9pm" }, cur)).toHaveProperty("error");
     await expect(api.saveEcomSettings({ coverRedDays: 0 })).rejects.toThrow();
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);

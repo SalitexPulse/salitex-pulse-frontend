@@ -9,6 +9,9 @@ import { usePulse, useLayers } from "./hooks";
 import { BestTable, BarList } from "./visuals";
 import { Mini, ReportsList } from "./screens";
 import { PanelFrame } from "./panel-frame";
+import { DefaultTrend } from "./window-trend";
+import { NotLiveBlock } from "./not-live";
+import { fieldSource } from "@/lib/pulse/not-live";
 import { OwnerDetails } from "./owner-details";
 import { ReportDetails } from "./report-ui";
 function BasitDetails({ owner }: { owner: Owner }) {
@@ -48,10 +51,13 @@ function BasitDetails({ owner }: { owner: Owner }) {
     : "channel";
   const sales = data[by];
   const design = data.bestsellers.rows.find((d) => d.code === row);
+  const adsSrc = fieldSource(data.ads, "all");
+  const riskSrc = fieldSource(data.fulfilment, "atRisk");
+  const compSrc = fieldSource(data.complaints, "all");
   const exportData = async (rows: unknown[], name: string) => {
     try {
       await excel(rows, name);
-      toast.success("Sample records downloaded");
+      toast.success(data.board.sample ? "Sample records downloaded" : "Records downloaded");
     } catch {
       toast.error("Could not download records");
     }
@@ -74,7 +80,9 @@ function BasitDetails({ owner }: { owner: Owner }) {
   ) =>
     rows.length < (opts.min ?? 5) ? null : (
       <div className="panel-action">
-        <span className="muted text-[12px]">{opts.note ?? `${rows.length} sample records`}</span>
+        <span className="muted text-[12px]">
+          {opts.note ?? `${rows.length} ${data.board.sample ? "sample " : ""}records`}
+        </span>
         <Button
           variant="outline"
           size="sm"
@@ -98,15 +106,27 @@ function BasitDetails({ owner }: { owner: Owner }) {
       : `${money(sales.net)} of ${(sales.target / 100000).toFixed(0)} lakh`;
   if (panel === "bestsellers") title = design?.name ?? "30 designs to watch";
   if (panel === "aov") title = money(data.board.tiles.netSales.aov);
-  if (panel === "conversion") title = `${data.board.tiles.conversion.value}% conversion`;
-  if (panel === "ads") title = `${data.ads.costPct}% ad cost`;
-  if (panel === "fulfilment") title = `${data.fulfilment.atRisk.count} orders at risk`;
+  if (panel === "conversion")
+    title =
+      data.board.tiles.conversion.value == null
+        ? "Conversion"
+        : `${data.board.tiles.conversion.value}% conversion`;
+  if (panel === "ads")
+    title = data.ads.costPct == null ? "Ads & marketing" : `${data.ads.costPct}% ad cost`;
+  if (panel === "fulfilment")
+    title =
+      data.fulfilment.atRisk.count == null
+        ? "Orders & delivery"
+        : `${data.fulfilment.atRisk.count} orders at risk`;
   if (panel === "stock")
-    title = row ? label(row) : `${data.stock.totals.warehouse.toLocaleString()} pieces on hand`;
+    title = row
+      ? label(row)
+      : `${(data.stock.totals.warehouse ?? data.stock.totals.web).toLocaleString()} pieces ${data.stock.totals.warehouse == null ? "on the website" : "on hand"}`;
   if (panel === "orders") title = `${data.board.tiles.orders.value} orders yesterday`;
   if (panel === "reports")
     title = `${data.reports.reports.filter((r) => r.ready).length} of ${data.reports.reports.length} reports ready`;
-  if (panel === "complaints") title = `${data.complaints.total} complaints`;
+  if (panel === "complaints")
+    title = data.complaints.total == null ? "Customer care" : `${data.complaints.total} complaints`;
   if (panel === "alerts") title = "Needs attention";
   const salesRow = sales.rows.find((r) => String(r.key) === row);
   const orderRows = data.orders.rows.filter(
@@ -135,12 +155,21 @@ function BasitDetails({ owner }: { owner: Owner }) {
       root={owner.view === "ecommerce" ? "Today" : "Overview"}
       onBack={back}
     >
+      <DefaultTrend panel={panel} row={row} />
       {panel === "sales" && !row && (
         <>
           <div className="panel-kpis">
             <Mini title="Gross" value={`${(sales.gross / 100000).toFixed(1)} L`} />
-            <Mini title="Discounts" value={`${(sales.discount / 100000).toFixed(1)} L`} />
-            <Mini title="Returns" value={`${(sales.returns / 100000).toFixed(1)} L`} />
+            <Mini
+              title="Discounts"
+              value={sales.discount == null ? null : `${(sales.discount / 100000).toFixed(1)} L`}
+              source={fieldSource(sales, "discount")}
+            />
+            <Mini
+              title="Returns"
+              value={sales.returns == null ? null : `${(sales.returns / 100000).toFixed(1)} L`}
+              source={fieldSource(sales, "returns")}
+            />
           </div>
           <div className="slice-tabs">
             {(["channel", "collection", "hour", "city"] as const)
@@ -247,9 +276,7 @@ function BasitDetails({ owner }: { owner: Owner }) {
             ))
           ) : (
             <p className="empty-message">
-              {query
-                ? "No matching sample orders"
-                : "Order records for this selection are not connected"}
+              {query ? "No matching orders" : "Order records for this selection are not connected"}
             </p>
           )}
           {download(orderRows, `${row ?? "all"}-orders`)}
@@ -315,19 +342,33 @@ function BasitDetails({ owner }: { owner: Owner }) {
               <BarList rows={data.design.byChannel} valueKey="units" />
             </>
           )}
-          {download(
-            row === "SLX-2231" && data.design ? data.design.daily : designHistory(design),
-            `${row}-30-days`,
-            { label: "Download 30-day history", note: "SAMPLE · one row per day", min: 1 },
+          {!data.board.sample && (
+            <p className="spark-empty">
+              30-day history per design appears once the server sends it.
+            </p>
           )}
+          {data.board.sample &&
+            download(
+              row === "SLX-2231" && data.design ? data.design.daily : designHistory(design),
+              `${row}-30-days`,
+              {
+                label: "Download 30-day history",
+                note: `${data.board.sample ? "SAMPLE · " : ""}one row per day`,
+                min: 1,
+              },
+            )}
         </>
       )}
       {panel === "ads" && (
         <>
           <div className="panel-kpis">
-            <Mini title="Blended ROAS" value={`${data.ads.blendedRoas}×`} />
-            <Mini title="Net spend" value={money(data.ads.spend)} />
-            <Mini title="Gross spend" value={money(data.ads.grossSpend)} />
+            <Mini
+              title="Blended ROAS"
+              value={data.ads.blendedRoas == null ? null : `${data.ads.blendedRoas}×`}
+              source={adsSrc}
+            />
+            <Mini title="Net spend" value={money(data.ads.spend)} source={adsSrc} />
+            <Mini title="Gross spend" value={money(data.ads.grossSpend)} source={adsSrc} />
           </div>
           <div className="slice-tabs">
             {["campaign", "platform", "day"].map((tab) => (
@@ -357,16 +398,25 @@ function BasitDetails({ owner }: { owner: Owner }) {
             <span>Target</span>
             <strong>{data.ads.target}% of sales</strong>
           </div>
-          <div className="setting-row">
-            <span>Days above target</span>
-            <strong>
-              {data.ads.daysOverTarget} of {data.ads.days}
-            </strong>
-          </div>
-          <div className="setting-row">
-            <span>Own-channel cost</span>
-            <strong>{data.ads.ownChannelCostPct}%</strong>
-          </div>
+          {adsSrc?.status === "not_live" ? (
+            <NotLiveBlock
+              source={adsSrc}
+              what="Spend, campaigns and return on ad spend appear here once Meta Ads is connected."
+            />
+          ) : (
+            <>
+              <div className="setting-row">
+                <span>Days above target</span>
+                <strong>
+                  {data.ads.daysOverTarget} of {data.ads.days}
+                </strong>
+              </div>
+              <div className="setting-row">
+                <span>Own-channel cost</span>
+                <strong>{data.ads.ownChannelCostPct}%</strong>
+              </div>
+            </>
+          )}
           {download(
             search.by === "platform"
               ? data.ads.byPlatform
@@ -380,7 +430,15 @@ function BasitDetails({ owner }: { owner: Owner }) {
       {panel === "stock" && (
         <>
           <div className="panel-kpis">
-            <Mini title="Warehouse" value={data.stock.totals.warehouse.toLocaleString()} />
+            <Mini
+              title="Warehouse"
+              value={
+                data.stock.totals.warehouse == null
+                  ? null
+                  : data.stock.totals.warehouse.toLocaleString()
+              }
+              source={fieldSource(data.stock, "totals.warehouse")}
+            />
             <Mini title="Website" value={data.stock.totals.web.toLocaleString()} />
             <Mini title="Live designs" value={String(data.stock.liveDesigns)} />
           </div>
@@ -395,7 +453,7 @@ function BasitDetails({ owner }: { owner: Owner }) {
               <div className="setting-row" key={r.category}>
                 <span>{r.category}</span>
                 <strong>
-                  {r.web.toLocaleString()} live · {r.liveShare}%
+                  {r.web.toLocaleString()} live{r.liveShare == null ? "" : ` · ${r.liveShare}%`}
                 </strong>
               </div>
             ))}
@@ -408,9 +466,31 @@ function BasitDetails({ owner }: { owner: Owner }) {
       {panel === "fulfilment" && (
         <>
           <div className="panel-kpis">
-            <Mini title="At risk" value={String(data.fulfilment.atRisk.count)} />
-            <Mini title="Not dispatched" value={String(data.fulfilment.atRisk.notDispatched)} />
-            <Mini title="Late on road" value={String(data.fulfilment.atRisk.lateOnRoad)} />
+            <Mini
+              title="At risk"
+              value={
+                data.fulfilment.atRisk.count == null ? null : String(data.fulfilment.atRisk.count)
+              }
+              source={riskSrc}
+            />
+            <Mini
+              title="Not dispatched"
+              value={
+                data.fulfilment.atRisk.notDispatched == null
+                  ? null
+                  : String(data.fulfilment.atRisk.notDispatched)
+              }
+              source={riskSrc}
+            />
+            <Mini
+              title="Late on road"
+              value={
+                data.fulfilment.atRisk.lateOnRoad == null
+                  ? null
+                  : String(data.fulfilment.atRisk.lateOnRoad)
+              }
+              source={riskSrc}
+            />
           </div>
           {searchBox}
           {riskRows.map((r) => (
@@ -429,16 +509,36 @@ function BasitDetails({ owner }: { owner: Owner }) {
               </p>
             </article>
           ))}
-          {!riskRows.length && <p className="empty-message">No matching at-risk sample orders</p>}
+          {!riskRows.length && (
+            <p className="empty-message">
+              {riskSrc?.status === "not_live"
+                ? "At-risk orders appear here once PostEx is connected"
+                : "No matching at-risk orders"}
+            </p>
+          )}
           {download(riskRows, "at-risk-orders")}
         </>
       )}
       {panel === "complaints" && (
         <>
           <div className="panel-kpis">
-            <Mini title="Total" value={String(data.complaints.total)} />
-            <Mini title="Open" value={String(data.complaints.open)} />
-            <Mini title="Last 7 days" value={String(data.board.complaints7.total)} />
+            <Mini
+              title="Total"
+              value={data.complaints.total == null ? null : String(data.complaints.total)}
+              source={compSrc}
+            />
+            <Mini
+              title="Open"
+              value={data.complaints.open == null ? null : String(data.complaints.open)}
+              source={compSrc}
+            />
+            <Mini
+              title="Last 7 days"
+              value={
+                data.board.complaints7.total == null ? null : String(data.board.complaints7.total)
+              }
+              source={compSrc}
+            />
           </div>
           {!row && (
             <BarList
@@ -457,10 +557,16 @@ function BasitDetails({ owner }: { owner: Owner }) {
               <small>
                 {r.design} · {label(r.channel)} · {r.day}
               </small>
-              <p>Order {r.orderId?.replace("sample:", "#") ?? "not connected"}</p>
+              <p>Order {r.orderId?.replace("sample:", "#") ?? "–"}</p>
             </article>
           ))}
-          {!complaintRows.length && <p className="empty-message">No matching complaint samples</p>}
+          {!complaintRows.length && (
+            <p className="empty-message">
+              {compSrc?.status === "not_live"
+                ? "Complaints appear here once the complaints sheet is connected"
+                : "No matching complaints"}
+            </p>
+          )}
           {download(complaintRows, "complaints")}
         </>
       )}
@@ -499,8 +605,8 @@ function BasitDetails({ owner }: { owner: Owner }) {
       )}
       {panel === "reports" && <ReportsList />}
       {panel === "alerts" &&
-        data.alerts.alerts.map((a) => (
-          <div className="alert-item" key={a.id} onClick={() => open(a.card)}>
+        data.alerts.alerts.map((a, i) => (
+          <div className="alert-item" key={`${a.id}-${i}`} onClick={() => open(a.card)}>
             <span className={`alert-icon ${a.severity === "red" ? "red" : ""}`}>!</span>
             <div className="alert-text">
               {a.title}

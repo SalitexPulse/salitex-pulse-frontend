@@ -2,6 +2,8 @@
 // (GET /api/ecom/report?date=). Amounts are rupees (integers). 0 means "-" in the sheet.
 // Derived numbers (ratios, final net, sell-through) are never stored here: see src/data/report.ts.
 
+import type { FieldSources } from "@/lib/pulse/not-live";
+
 export type DailySale = { date: string; suits: number; value: number };
 
 export type Target = {
@@ -22,8 +24,9 @@ export type StockByType = {
   retail: number;
   discount: number;
   afterDiscount: number;
-  skuChange: number;
-  qtyChange: number;
+  /** null = not known yet (a change needs two daily snapshots) */
+  skuChange: number | null;
+  qtyChange: number | null;
 };
 
 export type StockByCategory = {
@@ -42,15 +45,17 @@ export type StockByLocation = {
   retail: number;
   discount: number;
   afterDiscount: number;
-  gtechQty: number;
+  /** null = G-Tech is not connected */
+  gtechQty: number | null;
 };
 
 export type Platform = {
   platform: string;
-  orders: number;
-  value: number;
+  /** null = not live (e.g. LAAM, whose numbers come from its own portal) */
+  orders: number | null;
+  value: number | null;
   spend: number | null;
-  spendPct: number;
+  spendPct: number | null;
 };
 
 /** one row of "MTD NOVEMBER spending report" (website orders); `net` is the day's sale value */
@@ -60,11 +65,13 @@ export type OnlineDay = {
   net: number;
   gross: number;
   marketplaces: number;
-  spend: number;
-  traffic: number;
+  /** null = Meta Ads is not connected */
+  spend: number | null;
+  traffic: number | null;
   gtechSale: number | null;
   gtechReturn: number | null;
-  margin: number;
+  /** the "Margin Sale" column (Mergn sale); null = Mergn is not connected */
+  margin: number | null;
 };
 
 export type MarketDay = { date: string; orders: number; value: number };
@@ -82,6 +89,8 @@ export type Design = {
 export type Collection = { name: string; launched: string; price: number; designs: Design[] };
 
 export type ReportData = {
+  /** where each part comes from; the parts whose source is not connected are empty or null (only the server sets this) */
+  fieldSources?: FieldSources;
   source: string;
   reportDate: string;
   stockDate: string;

@@ -4859,3 +4859,765 @@ body::before {
     opacity: 0.5;
   }
 }
+.not-live-chip {
+  background: rgba(35, 31, 32, 0.07);
+  border: 1px solid rgba(35, 31, 32, 0.12);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  padding: 3px 9px;
+}
+.sourced-stamp {
+  display: block;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.not-live-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 2px 6px;
+}
+.not-live-block p {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+/* skeleton screens: same shapes as the cards, soft shimmer, static when motion is reduced */
+.screen-skeleton {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.skel-card {
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-glass);
+  display: grid;
+  gap: 10px;
+  animation: none;
+}
+.skel-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+}
+.skel-line {
+  display: block;
+  height: 12px;
+  border-radius: 8px;
+}
+.skel-big {
+  height: 30px;
+  width: 70%;
+}
+.skel-w30 {
+  width: 30%;
+}
+.skel-w40 {
+  width: 40%;
+}
+.skel-w60 {
+  width: 60%;
+}
+.skel-block {
+  display: block;
+  height: 180px;
+  border-radius: 14px;
+}
+.skel-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* fulfilment: order journey 60% / top return reasons 40% (stacked on a phone) */
+.fulfil-split {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .fulfil-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.05);
+}
+.seg button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.seg button.seg-on {
+  background: var(--card, #fff);
+  color: var(--foreground);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+.reason-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reason-list li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 70px 28px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.reason-name {
+  display: grid;
+  min-width: 0;
+}
+.reason-name small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.reason-bar {
+  height: 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+.reason-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--primary);
+}
+
+/* page zoom (View Transitions): one easing, ~250 ms; into a section = grow in, back = shrink out */
+:root {
+  --zoom-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 250ms;
+  animation-timing-function: var(--zoom-ease);
+  mix-blend-mode: normal;
+}
+:root:active-view-transition-type(zoom-in)::view-transition-old(root) {
+  animation-name: zoom-fade-out-up;
+}
+:root:active-view-transition-type(zoom-in)::view-transition-new(root) {
+  animation-name: zoom-in-grow;
+}
+:root:active-view-transition-type(zoom-out)::view-transition-old(root) {
+  animation-name: zoom-out-shrink;
+}
+:root:active-view-transition-type(zoom-out)::view-transition-new(root) {
+  animation-name: zoom-fade-in-down;
+}
+:root:active-view-transition-type(zoom-side)::view-transition-old(root) {
+  animation-name: zoom-fade-out-plain;
+}
+:root:active-view-transition-type(zoom-side)::view-transition-new(root) {
+  animation-name: zoom-fade-in-plain;
+}
+@keyframes zoom-in-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes zoom-fade-out-up {
+  to {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+@keyframes zoom-out-shrink {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes zoom-fade-in-down {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+@keyframes zoom-fade-out-plain {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes zoom-fade-in-plain {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* report preview, history, print (PDF) */
+.reports-tools { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.preview-scroll { overflow-x: auto; border-radius: 14px; border: 1px solid var(--glass-border); }
+.report-preview table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.report-preview th { text-align: left; padding: 8px 10px; background: var(--primary); color: #fff; white-space: nowrap; }
+.report-preview td { padding: 7px 10px; border-top: 1px solid rgba(0, 0, 0, 0.06); white-space: nowrap; }
+.report-preview tbody tr:nth-child(even) { background: rgba(194, 24, 91, 0.04); }
+.print-head { display: grid; gap: 2px; margin-bottom: 10px; }
+.print-head small, .print-foot { font-size: 12px; color: var(--muted-foreground); }
+.print-foot { margin-top: 10px; }
+.preview-actions { display: flex; gap: 8px; margin-top: 12px; }
+.history-pick { display: grid; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
+.history-pick input { min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--card, #fff); font-size: 14px; color: var(--foreground); }
+.history-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.history-chips button { min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 12px; background: rgba(0, 0, 0, 0.05); }
+.history-chips button.chip-on { background: var(--primary); color: #fff; }
+@media print {
+  body * { visibility: hidden; }
+  #report-print, #report-print * { visibility: visible; }
+  #report-print { position: absolute; inset: 0 auto auto 0; width: 100%; font-family: var(--font-body); }
+  .no-print { display: none !important; }
+}
+
+/* phone scale-down (F7): about 15% smaller type, cards and spacing at 430 px and under; 44 px touch targets stay */
+@media (max-width: 430px) {
+  .greeting {
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  .greeting h1 {
+    font-size: 26px;
+  }
+  .greeting p {
+    font-size: 12px;
+    margin-top: 4px;
+  }
+  .glass-card {
+    padding: 14px 13px;
+    border-radius: 18px;
+  }
+  .card-grid,
+  .section-stack,
+  .dashboard-columns,
+  .section-layout {
+    gap: 10px;
+  }
+  .card-heading h3 {
+    font-size: 19px;
+  }
+  .section-title h2 {
+    font-size: 24px;
+  }
+  .mini-stat {
+    padding: 11px 8px;
+  }
+  .mini-stat .editorial {
+    font-size: 17px;
+  }
+  .pace-big {
+    font-size: 25px;
+  }
+  .pace-grid {
+    gap: 12px;
+  }
+  .pace-grid > svg {
+    width: 128px;
+    height: 128px;
+  }
+  .pace-need {
+    margin: 8px 0;
+    font-size: 12px;
+  }
+  .editorial {
+    letter-spacing: -0.01em;
+  }
+  .mobile-attention {
+    padding: 10px 14px;
+  }
+  .bottom-nav {
+    transform-origin: bottom center;
+  }
+}
+
+/* Round 7: the glass window (grows from the tapped shape). Same glass tokens as the sign-in. */
+.detail-panel.zoom-window {
+  position: fixed;
+  top: 6vh;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(920px, calc(100vw - 32px));
+  max-width: none;
+  height: 88vh;
+  height: 88dvh;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 28px;
+  z-index: 41;
+}
+.detail-panel.zoom-window::before {
+  display: none;
+}
+.zoom-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  background: var(--gc-hi), linear-gradient(160deg, rgba(255, 255, 255, 0.93), rgba(255, 255, 255, 0.82));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  border: 1.5px solid var(--gc-rim);
+  box-shadow: var(--gc-inner), var(--gc-depth);
+}
+.zoom-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 28px;
+  padding: 24px 28px 28px;
+}
+.zoom-content {
+  min-height: 100%;
+}
+.zoom-window .panel-toolbar {
+  position: sticky;
+  top: -24px;
+  z-index: 2;
+  margin: -24px -28px 14px;
+  padding: 18px 28px 8px;
+  background: linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.6) 80%, transparent);
+  touch-action: none;
+}
+.zoom-window .breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.zoom-window .title-marker {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--section);
+  display: inline-block;
+}
+@media (max-width: 760px) {
+  .detail-panel.zoom-window {
+    top: 12px;
+    bottom: 0;
+    width: 100%;
+    height: auto;
+    border-radius: 24px 24px 0 0;
+  }
+  .zoom-glass,
+  .zoom-scroll {
+    border-radius: 24px 24px 0 0;
+  }
+  .zoom-scroll {
+    padding: 20px 18px 28px;
+  }
+  .zoom-window .panel-toolbar {
+    top: -20px;
+    margin: -20px -18px 12px;
+    padding: 14px 18px 8px;
+  }
+  .zoom-window .panel-toolbar::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 38px;
+    height: 4px;
+    margin-left: -19px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.16);
+  }
+}
+/* the page behind recedes a little; the blur behind is static */
+main {
+  transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+html[data-zoom-open] main {
+  transform: scale(0.97);
+}
+.sheet-scrim {
+  background: rgba(35, 31, 32, 0.25);
+}
+@media (prefers-reduced-motion: reduce) {
+  main {
+    transition: none;
+  }
+  html[data-zoom-open] main {
+    transform: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .zoom-glass {
+    background: #fffdfb !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+.how-made {
+  margin: -8px 0 16px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* Round 7 sidebar: quiet and editorial. Thin ink icons, small-caps groups, active = bold + a 2px rule. No pills, no glow, no icon bubbles. */
+.sidebar {
+  border-radius: 16px;
+  padding: 26px 12px 16px;
+}
+.nav-list {
+  gap: 18px;
+}
+.nav-group {
+  display: grid;
+  gap: 1px;
+}
+.nav-group-label {
+  margin: 0 0 4px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  color: var(--muted-foreground);
+}
+.sidebar .nav-link {
+  gap: 12px;
+  padding: 9px 14px;
+  min-height: 44px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--foreground);
+  font-weight: 400;
+  transition: color 0.15s;
+}
+.sidebar .nav-link svg {
+  color: var(--foreground);
+  flex-shrink: 0;
+}
+.sidebar .nav-link:hover {
+  background: none;
+  color: var(--primary);
+}
+.sidebar .nav-link:hover svg {
+  color: var(--primary);
+}
+.sidebar .nav-link[data-status="active"] {
+  background: none;
+  box-shadow: inset 2px 0 0 var(--foreground);
+  font-weight: 700;
+}
+.sidebar .owner {
+  padding: 12px 14px 4px;
+}
+.sidebar .owner strong {
+  font-weight: 600;
+}
+.sync-line {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.sync-line.late {
+  color: var(--saffron-ink, #8a5a00);
+}
+.sync-line.stale {
+  color: #b42318;
+}
+@media (max-width: 760px) {
+  .bottom-nav a[data-status="active"],
+  .bottom-nav a[data-status="active"]::after {
+    background: none;
+    box-shadow: none;
+  }
+  .bottom-nav a[data-status="active"] {
+    font-weight: 700;
+    color: var(--foreground);
+    box-shadow: inset 0 2px 0 var(--foreground);
+  }
+  .bottom-nav a svg,
+  .bottom-nav button svg {
+    stroke-width: 1.5;
+  }
+}
+
+/* Round 7 phone bar: a plain bar on the bottom edge, thin icons, the active page is bold with a 2px rule on top */
+@media (max-width: 760px) {
+  .bottom-nav {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    gap: 0;
+    border-radius: 0;
+    border: 0;
+    border-top: 1px solid rgba(35, 31, 32, 0.12);
+    box-shadow: none;
+    background: rgba(255, 253, 251, 0.92);
+  }
+  .bottom-nav a,
+  .bottom-nav button {
+    border-radius: 0;
+    color: var(--foreground);
+  }
+  .bottom-nav a[data-status="active"] {
+    background: none;
+    box-shadow: inset 0 2px 0 var(--foreground);
+    font-weight: 700;
+  }
+  .bottom-nav a[data-status="active"] svg {
+    color: var(--foreground);
+  }
+  .bottom-nav a[data-status="active"]::after {
+    display: none;
+  }
+  .main-area {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
+/* the ghost: an empty glass frame that starts growing on the tap itself; the real window takes over (same material as .zoom-glass) */
+.zoom-ghost,
+.zoom-ghost-dim {
+  position: fixed;
+  pointer-events: none;
+}
+.zoom-ghost-dim {
+  inset: 0;
+  z-index: 40;
+  background: rgba(35, 31, 32, 0.25);
+}
+.zoom-ghost {
+  z-index: 41;
+  padding: 28px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  background: var(--gc-hi), linear-gradient(160deg, rgba(255, 255, 255, 0.93), rgba(255, 255, 255, 0.82));
+  border: 1.5px solid var(--gc-rim);
+  box-shadow: var(--gc-inner), var(--gc-depth);
+  will-change: transform;
+}
+.zg-line {
+  display: block;
+  height: 14px;
+  border-radius: 8px;
+}
+.zg-w40 {
+  width: 40%;
+}
+.zg-w70 {
+  width: 70%;
+  height: 28px;
+}
+.zg-block {
+  display: block;
+  height: 160px;
+  border-radius: 14px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .zoom-ghost {
+    background: #fffdfb;
+  }
+}
+
+/* line-chart points: a tap on a point zooms from the point itself */
+.spark-hit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-height: 44px;
+  transform: translateX(-50%);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.spark-pt {
+  position: absolute;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
+}
+.spark-hit:hover .spark-pt,
+.spark-hit:focus-visible .spark-pt {
+  opacity: 1;
+}
+.default-trend {
+  margin: 4px 0 18px;
+}
+
+/* icons-only sidebar (laptop): the same rules, names hidden, remembered per device */
+.slim-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: left;
+}
+.slim-toggle:hover {
+  color: var(--primary);
+}
+@media (min-width: 761px) {
+  .app-layout {
+    transition: grid-template-columns 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .app-layout.is-slim {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .is-slim .sidebar {
+    padding: 22px 8px 14px;
+    align-items: stretch;
+  }
+  .is-slim .brand,
+  .is-slim .nav-group-label,
+  .is-slim .sidebar .owner > div,
+  .is-slim .slim-toggle span {
+    display: none;
+  }
+  .is-slim .sidebar .nav-link,
+  .is-slim .slim-toggle {
+    justify-content: center;
+    font-size: 0;
+    gap: 0;
+    padding: 9px 0;
+  }
+  .is-slim .sidebar .nav-link[data-status="active"] {
+    box-shadow: inset 2px 0 0 var(--foreground);
+  }
+  .is-slim .sidebar .owner {
+    justify-content: center;
+    padding: 8px 0;
+  }
+  .is-slim .nav-list {
+    gap: 8px;
+  }
+  .is-slim .nav-badge {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    margin: 0;
+  }
+}
+@media (max-width: 760px) {
+  .slim-toggle {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-layout {
+    transition: none;
+  }
+}
+.sheet-scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Round 7d polish: glass that shows the pastel page, blur only after landing, soft dim, quiet focus */
+.zoom-glass,
+.zoom-ghost {
+  background:
+    var(--gc-hi),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.66));
+}
+.zoom-glass {
+  -webkit-backdrop-filter: blur(0px) saturate(100%);
+  backdrop-filter: blur(0px) saturate(100%);
+  transition:
+    backdrop-filter 0.1s linear,
+    -webkit-backdrop-filter 0.1s linear;
+}
+.zoom-glass.is-landed {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+}
+.sheet-scrim,
+.zoom-ghost-dim {
+  background: rgba(120, 70, 110, 0.1);
+}
+html[data-zoom-open] main {
+  will-change: transform;
+}
+/* a focus ring only for the keyboard, thin and quiet; never after a tap */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+.interactive-card:focus:not(:focus-visible),
+.zoom-window:focus {
+  outline: none;
+}
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+.interactive-card:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--primary) 60%, transparent);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .zoom-glass,
+  .zoom-ghost {
+    background: #fffdfb !important;
+  }
+}
+/* while it moves the glass is nearly solid (nothing from the page shows through the text); at landing the solid layer fades out (100 ms) and the real glass shows */
+.zoom-ghost {
+  background: rgba(255, 253, 251, 0.92) !important;
+}
+.zoom-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(255, 253, 251, 0.92);
+  transition: opacity 0.12s linear;
+}
+.zoom-glass.is-landed::before {
+  opacity: 0;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .zoom-glass::before {
+    opacity: 1 !important;
+  }
+}

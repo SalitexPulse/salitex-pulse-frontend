@@ -67,3 +67,28 @@ export function biometric(): Biometric {
     maxTouchPoints: navigator.maxTouchPoints,
   });
 }
+
+/** What to tell the owner when the device's prompt fails. The browser's error name says why; "unavailable" for everything hid the cause. */
+export function biometricError(name: string, b: Biometric = biometric()): string {
+  if (name === "NotAllowedError" || name === "AbortError") return `${b.label} cancelled`;
+  if (name === "InvalidStateError") return `${b.label} is already added on this device`;
+  if (name === "SecurityError") return `${b.label} can't be used from this address`;
+  if (name === "NotSupportedError") return `${b.label} is not set up on this device`;
+  return `${b.label} failed${name ? ` (${name})` : ""}`;
+}
+
+/** Shown under the sign-in and in Settings when the device cannot offer the prompt at all. */
+export function biometricSetupHint(b: Biometric = biometric()): string {
+  switch (b.kind) {
+    case "hello":
+      return "Set up Windows Hello (PIN, face or fingerprint) in Windows Settings, then reopen this page.";
+    case "face":
+      return "Open in Safari, turn on Face ID and iCloud Keychain in Settings.";
+    case "touch":
+      return "Turn on Touch ID in System Settings.";
+    case "fingerprint":
+      return "Set a screen lock with fingerprint in Settings.";
+    default:
+      return "This browser has no device sign-in.";
+  }
+}

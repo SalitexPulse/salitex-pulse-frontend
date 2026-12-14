@@ -1,6 +1,7 @@
 // The report maths, tested on a SAMPLE report (invented numbers from the server's generator).
 // The same checks against the real numbers live in src/test/private/ (git-ignored, reads ../private_data).
 import { describe, expect, it } from "vitest";
+import { money } from "@/data/queries";
 import fixture from "./fixtures/sample-report.json";
 import type { ReportData } from "@/data/report/types";
 import {
@@ -60,9 +61,9 @@ describe("derived numbers are recomputed from the base columns", () => {
     const x = rows[3]!;
     expect(x.finalNet).toBe(o.net - o.marketplaces);
     expect(x.aov).toBe(Math.round((o.net - o.marketplaces) / o.orders));
-    expect(x.cpo).toBe(Math.round(o.spend / o.orders));
-    expect(x.crPct).toBeCloseTo((o.orders / o.traffic) * 100, 6);
-    expect(x.roi).toBeCloseTo((o.net - o.marketplaces) / o.spend, 6);
+    expect(x.cpo).toBe(Math.round(o.spend! / o.orders));
+    expect(x.crPct).toBeCloseTo((o.orders / o.traffic!) * 100, 6);
+    expect(x.roi).toBeCloseTo((o.net - o.marketplaces) / o.spend!, 6);
     expect(x.returnPct).toBeCloseTo(((o.gtechReturn ?? 0) / o.gtechSale!) * 100, 6);
   });
   it("month ratios", () => {
@@ -96,8 +97,8 @@ describe("derived numbers are recomputed from the base columns", () => {
     const laam = r.platforms.find((p) => p.platform.startsWith("LAAM"))!;
     expect(c.orders).toBe(sum(r.platforms, (p) => p.orders));
     expect(c.value).toBe(sum(r.platforms, (p) => p.value));
-    expect(c.blendedSpend).toBe(c.reportedSpend + Math.round(laam.value * 0.15));
-    expect(c.blendedPct).toBeGreaterThan(c.reportedPct);
+    expect(c.blendedSpend).toBe(c.reportedSpend! + Math.round(laam.value! * 0.15));
+    expect(c.blendedPct!).toBeGreaterThan(c.reportedPct!);
   });
   it("target pace", () => {
     const t = targetPace(r);
@@ -127,7 +128,7 @@ describe("derived numbers are recomputed from the base columns", () => {
   it("stock view totals and the GTech gap", () => {
     const v = stockView(r);
     expect(v.totals.qty).toBe(sum(r.stockByType, (t) => t.qty));
-    expect(v.totals.diff).toBe(sum(r.stockByLocation, (l) => l.qty - l.gtechQty));
+    expect(v.totals.diff).toBe(sum(r.stockByLocation, (l) => l.qty - l.gtechQty!));
     expect(v.totals.gtechQty).toBe(sum(r.stockByLocation, (l) => l.gtechQty));
     expect(v.types[0]!.afterDiscount).toBeGreaterThanOrEqual(v.types.at(-1)!.afterDiscount);
   });
@@ -147,8 +148,84 @@ describe("alerts", () => {
     expect(reportAlerts(ahead).some((x) => x.id === "ecom_target")).toBe(false);
   });
   it("a GTech vs website alert appears when the stock differs", () => {
-    expect(stockView(r).totals.diff < 0).toBe(
+    expect(stockView(r).totals.diff! < 0).toBe(
       reportAlerts(r).some((x) => x.id === "ecom_stock_gap"),
     );
+  });
+});
+
+describe("Not live: a missing figure is never counted as 0", () => {
+  const notLiveReport = (): ReportData => ({
+    ...r,
+    fieldSources: {
+      "online[].finalNet": { status: "not_live", source: "Market Places check" },
+      "online[].spend": { status: "not_live", source: "Meta Ads" },
+    },
+    online: r.online.map((o) => ({
+      ...o,
+      spend: null,
+      gtechSale: null,
+      gtechReturn: null,
+      margin: null,
+    })),
+    stockByLocation: r.stockByLocation.map((l) => ({ ...l, gtechQty: null })),
+    platforms: r.platforms.map((p) =>
+      p.platform.startsWith("LAAM")
+        ? { ...p, orders: null, value: null, spend: null }
+        : p.platform === "Online"
+          ? { ...p, spend: null }
+          : p,
+    ),
+  });
+  it("ratios that need spend, Final Net or G-Tech are null, ratios that do not stay", () => {
+    const x = onlineRows(notLiveReport())[3]!;
+    expect([
+      x.finalNet,
+      x.finalGross,
+      x.aov,
+      x.asp,
+      x.cpo,
+      x.costPct,
+      x.roi,
+      x.returnPct,
+      x.gtechNet,
+    ]).toEqual([null, null, null, null, null, null, null, null, null]);
+    expect(x.crPct).not.toBeNull();
+    expect(x.upt).not.toBeNull();
+  });
+  it("month totals: null where an input is not live", () => {
+    const a = adsMonth(notLiveReport());
+    expect([
+      a.spend,
+      a.net,
+      a.costPct,
+      a.cpo,
+      a.roi,
+      a.aov,
+      a.asp,
+      a.gtechSale,
+      a.returnPct,
+    ]).toEqual([null, null, null, null, null, null, null, null, null]);
+    expect(a.orders).toBeGreaterThan(0);
+    expect(a.crPct).not.toBeNull();
+    const c = channels(notLiveReport());
+    expect([c.value, c.reportedSpend, c.blendedSpend]).toEqual([null, null, null]);
+    expect(c.orders).toBe(
+      sum(
+        r.platforms.filter((p) => !p.platform.startsWith("LAAM")),
+        (p) => p.orders,
+      ),
+    ); // the live channels only
+  });
+  it("stock gap and the ad alert are not shown without their sources", () => {
+    const v = stockView(notLiveReport());
+    expect([v.totals.diff, v.totals.gtechQty, v.locations[0]!.diff]).toEqual([null, null, null]);
+    const ids = reportAlerts(notLiveReport()).map((x) => x.id);
+    expect(ids).not.toContain("ecom_stock_gap");
+    expect(ids).not.toContain("ecom_ads");
+  });
+  it("money of a missing number is a dash, never 0 or a word", () => {
+    expect(money(null)).toBe("–");
+    expect(money(0)).toBe("Rs 0");
   });
 });

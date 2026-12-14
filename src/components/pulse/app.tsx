@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { useQueryClient, dehydrate, hydrate } from "@tanstack/react-query";
+import { useQuery, useQueryClient, dehydrate, hydrate } from "@tanstack/react-query";
 import {
   ShoppingBag,
   TrendingUp,
@@ -20,6 +20,7 @@ import {
   Ellipsis,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "./brand";
 import { ReportChip } from "./report-gate";
@@ -34,12 +35,17 @@ import {
   type Owner,
 } from "@/data/api";
 import { pulseQuery, ownerQuery, lowCover } from "@/data/queries";
-import { usePulse, useOwner, useLayers } from "./hooks";
-import { Freshness } from "./freshness";
+import { reportQuery } from "@/data/report";
+import { useLayerActions } from "./hooks";
+import { Freshness, LastUpdated } from "./freshness";
+import { fieldSource } from "@/lib/pulse/not-live";
 import { Login, OfflineFirst, biometricAvailable, BiometricPrompt } from "./auth";
 import { Today, SectionScreen, Attention } from "./screens";
+import { ScreenSkeleton } from "./skeleton";
+import { installZoomOrigin } from "./zoom";
 import { Details } from "./details";
 import { registerPulsePwa } from "@/lib/pulse/pwa";
+type NavItem = { name: string; to: string; tone: string; icon: LucideIcon };
 const ecommerceNav = [
   { name: "Today", to: "/", tone: "rose", icon: LayoutDashboard },
   { name: "Sales", to: "/sales", tone: "rose", icon: TrendingUp },
@@ -57,18 +63,57 @@ const businessNav = [
   { name: "Alerts", to: "/alerts", tone: "rose", icon: Bell },
   { name: "Capital", to: "/capital", tone: "indigo", icon: Coins },
 ] as const;
+/** Sell / Product / After sale / Reports for Basit; Ahmed's few pages stay in one list. */
+const GROUPS: Record<string, string> = {
+  "/": "Sell",
+  "/sales": "Sell",
+  "/ads": "Sell",
+  "/bestsellers": "Product",
+  "/stock": "Product",
+  "/fulfilment": "After sale",
+  "/complaints": "After sale",
+  "/reports": "Reports",
+};
+function groupsOf<T extends { to: string }>(view: string, nav: readonly T[]) {
+  if (view !== "ecommerce") return [{ label: "", items: [...nav] }];
+  const out: { label: string; items: T[] }[] = [];
+  for (const item of nav) {
+    const label = GROUPS[item.to] ?? "";
+    const g = out.find((x) => x.label === label);
+    if (g) g.items.push(item);
+    else out.push({ label, items: [item] });
+  }
+  return out;
+}
+/** "Shopify · 06:02" under the name; amber after 30 h, red after 54 h. */
+function SyncLine({ at }: { at: string | null | undefined }) {
+  if (!at) return <small className="sync-line">Sample data</small>;
+  const hours = (Date.now() - new Date(at).getTime()) / 3600e3;
+  const time = new Date(at).toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Karachi",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return (
+    <small className={`sync-line ${hours < 30 ? "" : hours < 54 ? "late" : "stale"}`}>
+      Shopify · {time}
+    </small>
+  );
+}
 export function PulseApp({ screen = "today" }: { screen?: string }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { data, dataUpdatedAt } = usePulse();
-  const { data: ownerData } = useOwner();
-  const { prefetch, open } = useLayers();
+  const { prefetch, open } = useLayerActions();
   const [owner, setOwner] = useState<Owner | null>(null);
+  // Numbers come from the server after sign-in, and only the signed-in person's own: Basit never asks for Ahmed's, Ahmed never for Basit's.
+  const { data, dataUpdatedAt } = useQuery({ ...pulseQuery, enabled: owner?.view === "ecommerce" });
+  const { data: ownerData } = useQuery({ ...ownerQuery, enabled: owner?.view === "business" });
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const [biometric, setBiometric] = useState(false);
   const [more, setMore] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
+  const [slim, setSlim] = useState(false);
   const [time, setTime] = useState<Date | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
@@ -76,6 +121,7 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
     setOnline(navigator.onLine);
     try {
       setRailOpen(localStorage.getItem("pulse-rail") === "open");
+      setSlim(localStorage.getItem("pulse-slim") === "1");
     } catch {
       /* storage may be unavailable */
     }
@@ -137,6 +183,7 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
     window.addEventListener("offline", offline);
     // some phones miss the "online" event: check every 10 s and run the same reconnect handler
     const retry = setInterval(updateOnline, 10000);
+    installZoomOrigin();
     void registerPulsePwa().catch((error) => {
       console.warn("Offline mode could not be installed:", error);
     });
@@ -149,6 +196,15 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
       clearInterval(retry);
     };
   }, [queryClient]);
+  const toggleSlim = () =>
+    setSlim((v) => {
+      try {
+        localStorage.setItem("pulse-slim", v ? "0" : "1");
+      } catch {
+        /* private storage */
+      }
+      return !v;
+    });
   const toggleRail = () =>
     setRailOpen((open) => {
       try {
@@ -160,13 +216,36 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
     });
   const warm = () => {
     if (owner?.view === "business") void queryClient.prefetchQuery(ownerQuery);
-    else void queryClient.prefetchQuery(pulseQuery);
+    else {
+      // every window's data is loaded when the screen opens (it is small), so a window never waits for data
+      void queryClient.prefetchQuery(pulseQuery);
+      void queryClient.prefetchQuery(reportQuery);
+    }
     const nav = owner?.view === "business" ? businessNav : ecommerceNav;
     for (const item of nav) void router.preloadRoute({ to: item.to }).catch(() => {});
     void router.preloadRoute({ to: "/settings" }).catch(() => {});
   };
   useEffect(() => {
     if (owner) warm();
+  }, [owner?.name]);
+  // backup: finger down or mouse over a tappable thing asks again (a no-op when the data is already fresh)
+  useEffect(() => {
+    if (!owner) return;
+    const again = (e: Event) => {
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-zoom]")) return;
+      if (owner.view === "business") void queryClient.prefetchQuery(ownerQuery);
+      else {
+        void queryClient.prefetchQuery(pulseQuery);
+        void queryClient.prefetchQuery(reportQuery);
+      }
+    };
+    document.addEventListener("pointerdown", again, true);
+    document.addEventListener("pointerover", again, true);
+    return () => {
+      document.removeEventListener("pointerdown", again, true);
+      document.removeEventListener("pointerover", again, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner?.name]);
   const signedIn = (person: Owner) => {
     setOwner(person);
@@ -215,7 +294,7 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
           "settings",
         ];
   const activeScreen = allowed.includes(screen) ? screen : "today";
-  const nav = owner?.view === "business" ? businessNav : ecommerceNav;
+  const nav: readonly NavItem[] = owner?.view === "business" ? businessNav : ecommerceNav;
   const hour = time
     ? Number(
         new Intl.DateTimeFormat("en-GB", {
@@ -254,43 +333,69 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
           <Login onLogin={signedIn} />
         )
       ) : (
-        <div className="app-layout">
+        <div className={`app-layout ${slim ? "is-slim" : ""}`}>
           <aside className="sidebar glass-strong">
             <div className="brand">
               <BrandMark size="md" />
             </div>
             <nav className="nav-list" aria-label="Main navigation">
-              {nav.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  search={{}}
-                  className={`nav-link ${item.tone}`}
-                  activeOptions={{ exact: true }}
-                  onPointerEnter={() => {
-                    prefetch();
-                    void router.preloadRoute({ to: item.to });
-                  }}
-                  onTouchStart={prefetch}
-                >
-                  <i className="nav-dot" />
-                  {item.name}
-                  {owner.view === "business" && item.name === "Alerts" && (
-                    <span className="nav-badge">{ownerData.alerts.length}</span>
-                  )}
-                </Link>
+              {groupsOf(owner.view, nav).map((g) => (
+                <div className="nav-group" key={g.label || "all"}>
+                  {g.label && <p className="nav-group-label">{g.label}</p>}
+                  {g.items.map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      search={{}}
+                      className="nav-link"
+                      title={item.name}
+                      activeOptions={{ exact: true }}
+                      onPointerEnter={() => {
+                        prefetch();
+                        void router.preloadRoute({ to: item.to });
+                      }}
+                      onTouchStart={prefetch}
+                    >
+                      <item.icon size={17} strokeWidth={1.5} aria-hidden="true" />
+                      {item.name}
+                      {owner.view === "business" && item.name === "Alerts" && (
+                        <span className="nav-badge">{ownerData?.alerts.length ?? 0}</span>
+                      )}
+                    </Link>
+                  ))}
+                </div>
               ))}
             </nav>
             <div className="sidebar-bottom">
-              <Link to="/settings" search={{}} className="nav-link rose" onPointerEnter={prefetch}>
-                <Settings size={14} />
+              <button
+                type="button"
+                className="slim-toggle"
+                aria-pressed={slim}
+                aria-label={slim ? "Show names" : "Icons only"}
+                title={slim ? "Show names" : "Icons only"}
+                onClick={toggleSlim}
+              >
+                {slim ? (
+                  <PanelLeftOpen size={17} strokeWidth={1.5} />
+                ) : (
+                  <PanelLeftClose size={17} strokeWidth={1.5} />
+                )}
+                <span>Icons only</span>
+              </button>
+              <Link to="/settings" search={{}} className="nav-link" onPointerEnter={prefetch}>
+                <Settings size={17} strokeWidth={1.5} aria-hidden="true" />
                 {owner.view === "business" ? "Your rules" : "Settings"}
               </Link>
               <div className="owner">
-                <span className="avatar">{owner.name[0]}</span>
                 <div>
-                  {owner.name}
-                  <small>{owner.view === "ecommerce" ? "E-commerce" : "Business owner"}</small>
+                  <strong>{owner.name}</strong>
+                  <SyncLine
+                    at={
+                      owner.view === "ecommerce" && data && !data.board.sample
+                        ? fieldSource(data.board, "tiles.netSales")?.at
+                        : null
+                    }
+                  />
                 </div>
                 <Button
                   variant="ghost"
@@ -333,14 +438,27 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
                 <p>{date} · yesterday’s numbers</p>
               </div>
               <div className="header-chips">
-                <Freshness
-                  takenAt={owner.view === "business" ? ownerData.pulse.takenAt : dataUpdatedAt}
-                  offline={!online}
-                />
+                {owner.view === "business" || !data || data.board.sample ? (
+                  <Freshness
+                    takenAt={owner.view === "business" ? ownerData?.pulse.takenAt : dataUpdatedAt}
+                    offline={!online}
+                  />
+                ) : (
+                  <LastUpdated
+                    source="Shopify"
+                    at={fieldSource(data.board, "tiles.netSales")?.at}
+                    note={fieldSource(data.board, "tiles.netSales")?.note}
+                    offline={!online}
+                  />
+                )}
                 {owner.view === "ecommerce" &&
                 ["today", "sales", "ads", "bestsellers", "stock"].includes(activeScreen) ? (
                   <ReportChip />
-                ) : activeScreen === "settings" ? null : (
+                ) : activeScreen === "settings" ? null : owner.view === "ecommerce" &&
+                  data &&
+                  !data.board.sample ? (
+                  <span className="chip src-chip">SHOPIFY · LIVE</span>
+                ) : (
                   <span className="chip sample-chip">SAMPLE DATA</span>
                 )}
               </div>
@@ -350,8 +468,8 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
                 <span>
                   <i />
                   {owner.view === "ecommerce"
-                    ? data.alerts.alerts.length
-                    : ownerData.alerts.length}{" "}
+                    ? (data?.alerts.alerts.length ?? 0)
+                    : (ownerData?.alerts.length ?? 0)}{" "}
                   things need attention
                 </span>
                 <span>Review →</span>
@@ -365,14 +483,18 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
               }
             >
               <div key={activeScreen} className="anim-page min-w-0">
-                <SectionScreen screen={activeScreen} owner={owner} />
+                <Suspense fallback={<ScreenSkeleton today={activeScreen === "today"} />}>
+                  <SectionScreen screen={activeScreen} owner={owner} />
+                </Suspense>
               </div>
-              <Attention
-                owner={owner}
-                screen={activeScreen}
-                open={railOpen}
-                onToggle={toggleRail}
-              />
+              <Suspense fallback={<aside className="screen-skeleton" aria-hidden="true" />}>
+                <Attention
+                  owner={owner}
+                  screen={activeScreen}
+                  open={railOpen}
+                  onToggle={toggleRail}
+                />
+              </Suspense>
             </div>
           </main>
           <nav className="bottom-nav" aria-label="Mobile navigation">
@@ -430,7 +552,9 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
               </div>
             </div>
           )}
-          <Details owner={owner} />
+          <Suspense fallback={null}>
+            <Details owner={owner} />
+          </Suspense>
           {biometric && <BiometricPrompt onClose={() => setBiometric(false)} />}
         </div>
       )}

@@ -2,13 +2,13 @@ import { queryOptions } from "@tanstack/react-query";
 import * as api from "./api";
 import * as owner from "./owner";
 export const pulseQuery = queryOptions({
-  queryKey: ["pulse", "sample-v1"],
+  queryKey: ["pulse", "server-v2"],
   staleTime: 300_000,
   gcTime: 86_400_000,
   networkMode: "always",
   queryFn: async () => {
+    const board = await api.getBoard();
     const [
-      board,
       channel,
       city,
       hour,
@@ -24,21 +24,20 @@ export const pulseQuery = queryOptions({
       settings,
       alerts,
     ] = await Promise.all([
-      api.getBoard(),
       api.getSales("channel"),
       api.getSales("city"),
       api.getSales("hour"),
       api.getSales("collection"),
       api.getAds(),
       api.getBestSellers(),
-      api.getDesign("SLX-2231"),
+      api.sampleMode() ? api.getDesign("SLX-2231") : Promise.resolve(null),
       api.getStock(),
       api.getFulfilment(),
       api.getComplaints(),
       api.getOrders(),
       api.getReports(),
       api.getSettings(),
-      api.getAlerts(),
+      api.getAlerts(board),
     ]);
     return {
       board,
@@ -94,7 +93,7 @@ export function validatePulseSearch(raw: Record<string, unknown>): PulseSearch {
 }
 /** Money for screens. null = "not connected" (never 0). Negative values keep a true minus sign: "Rs −3,283". */
 export const money = (n: number | null, precise = false) => {
-  if (n === null) return "not connected";
+  if (n === null || n === undefined || Number.isNaN(n)) return "–";
   const sign = n < 0 ? "−" : "";
   const v = Math.abs(n);
   if (precise) return `${sign}Rs ${v.toLocaleString("en-PK")}`;

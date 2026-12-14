@@ -38,7 +38,7 @@ import {
   type OwnerAlert,
   type TrendPoint,
 } from "@/data/owner";
-import { useOwner, useLayers } from "./hooks";
+import { useOwner, useLayerActions } from "./hooks";
 import { useChanged } from "./motion";
 import { Card, BarList } from "./visuals";
 import { Donut, DotStrip, Sparkline } from "./graphics";
@@ -200,7 +200,7 @@ export function CapitalDonut({
 /* ───────────────────────── Overview (layer 1) ───────────────────────── */
 export function OwnerOverview() {
   const { data } = useOwner();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const p = data.pulse;
   const c = p.cards;
   const f = c.fabric;
@@ -359,7 +359,7 @@ export function OwnerOverview() {
 /* ───────────────────────── panel bodies (used by the page AND the slide-in panel) ───────────────────────── */
 function RulesLink({ text }: { text: string }) {
   const navigate = useNavigate();
-  const { close } = useLayers();
+  const { close } = useLayerActions();
   return (
     <button
       type="button"
@@ -619,7 +619,7 @@ export function LockedBody({ k }: { k: LaterKey }) {
 
 /* ───────────────────────── department screens (pages) ───────────────────────── */
 export function OwnerSection({ screen }: { screen: string }) {
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const titles: Record<string, string> = {
     fabric: "Fabric age",
     warehouse: "Warehouse days",
@@ -706,7 +706,7 @@ export function OwnerAlertsList({
 }
 export function OwnerAlertsScreen() {
   const { data } = useOwner();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   return (
     <div className="section-content rose">
       <div className="section-title">
@@ -1015,7 +1015,7 @@ export function OwnerAttention({
   onToggle: () => void;
 }) {
   const { data } = useOwner();
-  const { open } = useLayers();
+  const { open } = useLayerActions();
   const navigate = useNavigate();
   const mine = screen === "fabric" ? "fabric" : screen === "warehouse" ? "warehouse" : undefined;
   const alerts = [...data.alerts].sort(

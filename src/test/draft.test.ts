@@ -12,6 +12,10 @@ describe("draft stock (SAMPLE until Shopify feeds it)", () => {
   it("raises one alert, and the low-cover alerts name the days left", () => {
     const rules = sample.alerts.alerts.map((a) => a.rule);
     expect(rules.filter((r) => r === "ecom_draft")).toHaveLength(1);
-    expect(sample.alerts.alerts.filter((a) => a.rule === "ecom_cover").every((a) => /days of stock left|sold out while selling/.test(a.title))).toBe(true);
+    expect(
+      sample.alerts.alerts
+        .filter((a) => a.rule === "ecom_cover")
+        .every((a) => /days of stock left|sold out while selling/.test(a.title)),
+    ).toBe(true);
   });
 });

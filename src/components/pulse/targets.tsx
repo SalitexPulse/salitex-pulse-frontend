@@ -59,6 +59,19 @@ export function BasitTargets() {
         data-offline={online ? undefined : "true"}
       >
         <div className="settings-row">
+          <p>Monthly sales target</p>
+          <Stepper
+            value={Math.round(s.monthlySalesTarget / LAKH)}
+            onChange={(n) => put("monthlySalesTarget", n * LAKH)}
+            label="Monthly sales target"
+            min={10}
+            max={10000}
+            unit="lakh"
+            units="lakh"
+            places={4}
+          />
+        </div>
+        <div className="settings-row">
           <p>Daily sales target</p>
           <Stepper
             value={Math.round(s.dailySalesTarget / LAKH)}

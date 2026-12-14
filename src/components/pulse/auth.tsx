@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { BrandMark } from "./brand";
 import { LoginBackdrop, LOGIN_GLASS, RefractDefs, refractionSupported } from "./login-scene";
 import * as api from "@/data/api";
-import { biometric } from "@/lib/pulse/biometric";
+import { biometric, biometricSetupHint } from "@/lib/pulse/biometric";
 /** The face-scan icon for Face ID, the fingerprint for everything else (Touch ID, Windows Hello, Android). */
 export function BiometricIcon({ size = 24 }: { size?: number }) {
   return biometric().icon === "face" ? <ScanFace size={size} /> : <Fingerprint size={size} />;
@@ -537,6 +537,14 @@ export function Security() {
             </Button>
           </div>
         ))}
+      {!available && (
+        <div className="settings-row">
+          <div className="settings-text">
+            <strong>{biometric().label}</strong>
+            <small>{biometricSetupHint()}</small>
+          </div>
+        </div>
+      )}
       {available && (
         <div className="settings-row">
           <p>{biometric().label}</p>

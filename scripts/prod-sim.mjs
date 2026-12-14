@@ -2,7 +2,7 @@
 // as on Vercel, so sign-in cookies and the security headers can be tested for real.
 //   NITRO_PRESET=node-server npx vite build
 //   PORT=4173 node .output/server/index.mjs &                    (the portal)
-//   node ../Dashboard/server/dev.js &                           (the STL server, in memory)
+//   node ../Backend/server/dev.js &                           (the STL server, in memory)
 //   node scripts/prod-sim.mjs                                    (this: http://127.0.0.1:4174)
 import http from "node:http";
 import { existsSync, readFileSync } from "node:fs";

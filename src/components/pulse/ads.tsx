@@ -26,7 +26,7 @@ export function AdsDaily({ ads, onClick }: { ads: Ads; onClick?: () => void }) {
   const maxNet = Math.max(...ads.perDay.map((d) => d.net), 1);
   const pos = (v: number) => `${Math.min(100, (v / maxCost) * 100)}%`;
   return (
-    <div className="ads-daily" onClick={onClick}>
+    <div className="ads-daily" data-zoom="" onClick={onClick}>
       <div className="ads-trend">
         <p>Ad cost % · {ads.perDay.length} days</p>
         <Sparkline
@@ -105,7 +105,7 @@ export function CampaignRoas({
       {rows.map((r) => {
         const weak = (r.roas ?? 0) < 3;
         return (
-          <div className="bar-list-row" key={r.key} onClick={() => onClick(r.key)}>
+          <div className="bar-list-row" key={r.key} data-zoom="" onClick={() => onClick(r.key)}>
             <span>
               {r.key}
               {weak && <small className="returns-note">weak: under 3×</small>}

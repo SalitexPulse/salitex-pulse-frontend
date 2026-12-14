@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Hourglass, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ScreenSkeleton } from "./skeleton";
 import { reportMissing, reportQuery } from "@/data/report";
 
 /** Screens drawn from Rasheed's daily report. They show nothing until the server has sent it. */
@@ -11,13 +12,7 @@ export const REPORT_SCREENS = ["today", "sales", "ads", "bestsellers", "stock"];
 export function ReportGate({ children }: { children: ReactNode }) {
   const q = useQuery(reportQuery);
   if (q.data) return <>{children}</>;
-  if (q.isPending)
-    return (
-      <div className="report-wait" role="status" aria-live="polite">
-        <span className="report-wait-bar" aria-hidden="true" />
-        <p>Loading your numbers…</p>
-      </div>
-    );
+  if (q.isPending) return <ScreenSkeleton />;
   const empty = reportMissing(q.error);
   return (
     <div className="report-wait" role="status">

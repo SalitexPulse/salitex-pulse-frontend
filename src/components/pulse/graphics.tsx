@@ -135,12 +135,18 @@ export function Sparkline({
   height = 64,
   format = (v: number) => String(Math.round(v)),
   refValue,
+  onPick,
+  inner = false,
 }: {
   points: { day: string; value: number }[];
   color: string;
   height?: number;
   format?: ((v: number) => string) | undefined;
   refValue?: number | undefined;
+  /** tap a point: that day opens in a window that grows from the point itself */
+  onPick?: ((i: number) => void) | undefined;
+  /** the points sit inside a window that is already open: the deeper layer slides in, no new zoom */
+  inner?: boolean;
 }) {
   const on = useOn(120);
   if (!points || points.length < 2)
@@ -208,6 +214,27 @@ export function Sparkline({
             }}
           />
         </svg>
+        {onPick &&
+          points.map((p, i) => (
+            <button
+              type="button"
+              key={p.day}
+              className="spark-hit"
+              {...(inner ? { "data-inner": "" } : { "data-zoom": "" })}
+              aria-label={`${p.day}: ${format(p.value)}`}
+              style={{
+                left: `${((xy[i]?.[0] ?? 0) / w) * 100}%`,
+                width: `${100 / points.length}%`,
+              }}
+              onClick={() => onPick(i)}
+            >
+              <i
+                data-zoom-origin=""
+                className="spark-pt"
+                style={{ top: `${((xy[i]?.[1] ?? 0) / h) * 100}%`, background: color }}
+              />
+            </button>
+          ))}
         <i
           className="spark-dot"
           style={{

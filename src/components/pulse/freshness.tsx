@@ -80,3 +80,45 @@ export function FreshnessBanner({
       : `Numbers are ${f.minutes} min old. The next update should come soon.`;
   return <div className={`fresh-banner anim-in ${bad ? "stale" : "late"}`}>{msg}</div>;
 }
+
+/**
+ * The chip for a DAILY feed (Shopify): the time of the last GOOD update, from the server, never the time this page was opened.
+ * Live under 30 h, amber under 54 h (one missed run), red after. If the latest run failed the server's note is the hover text.
+ */
+export function LastUpdated({
+  source,
+  at,
+  note,
+  offline = false,
+}: {
+  source: string;
+  at: string | null | undefined;
+  note?: string | null | undefined;
+  offline?: boolean;
+}) {
+  const now = useNow(60000);
+  if (!at) return <Freshness takenAt={null} offline={offline} />;
+  const hours = Math.max(0, (now - new Date(at).getTime()) / 3600e3);
+  const state: FreshState = offline ? "stale" : hours < 30 ? "live" : hours < 54 ? "late" : "stale";
+  const sameDay =
+    new Date(now + PKT).toISOString().slice(0, 10) ===
+    new Date(new Date(at).getTime() + PKT).toISOString().slice(0, 10);
+  const when = sameDay
+    ? clock(at)
+    : `${new Date(new Date(at).getTime() + PKT).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })} ${clock(at)}`;
+  const text = offline ? `Offline · numbers from ${when}` : `${source} · updated ${when}`;
+  return (
+    <span
+      className={`chip fresh-chip ${state}`}
+      role="status"
+      aria-live="polite"
+      title={note ?? undefined}
+    >
+      <span className="fresh-dot">
+        {state === "live" && <i className="live-ping" />}
+        <i />
+      </span>
+      {text}
+    </span>
+  );
+}

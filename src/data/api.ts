@@ -1,25 +1,66 @@
 import sample from "./sample.json";
-import { biometric } from "@/lib/pulse/biometric";
+import { biometricError } from "@/lib/pulse/biometric";
 export type Owner = {
   name: "Basit" | "Ahmed";
   view: "ecommerce" | "business";
   signedAt: number;
   method: "pin" | "passkey";
 };
-export const getBoard = async () => sample.board;
+/** The bundled sample answers are only for tests, `npm run build:demo` and the address `?demo`. Everywhere else Basit's screens read the STL server. */
+export const sampleMode = () =>
+  import.meta.env.MODE === "test" ||
+  import.meta.env.MODE === "demo" ||
+  (typeof location !== "undefined" && new URLSearchParams(location.search).has("demo"));
+type Sample = typeof sample;
+/** What the server sends has the sample's shape, plus `fieldSources` (read with fieldSource() in not-live.ts). */
+type Answer<K extends keyof Sample> = Sample[K];
+const qs = (params: Record<string, string | number | undefined>) => {
+  const q = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== "")
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+    .join("&");
+  return q ? `?${q}` : "";
+};
+export const getBoard = async () =>
+  sampleMode() ? sample.board : apiGet<Answer<"board">>("/api/ecom/board");
 export const getSales = async (by: "channel" | "city" | "hour" | "collection") =>
-  sample[`sales-by-${by}`];
-export const getAds = async (_days = 7) => sample["ads-7-days"];
-export const getBestSellers = async () => sample.bestsellers;
-export const getDesign = async (code: string) =>
-  code === "SLX-2231" ? sample["design-SLX-2231"] : null;
-export const getStock = async () => sample.stock;
-export const getFulfilment = async (_days = 30) => sample.fulfilment;
-export const getComplaints = async (_days = 30) => sample.complaints;
+  sampleMode()
+    ? sample[`sales-by-${by}`]
+    : apiGet<Answer<"sales-by-channel">>(`/api/ecom/sales${qs({ by })}`);
+export const getAds = async (days = 7) =>
+  sampleMode()
+    ? sample["ads-7-days"]
+    : apiGet<Answer<"ads-7-days">>(`/api/ecom/ads${qs({ days })}`);
+export const getBestSellers = async () =>
+  sampleMode() ? sample.bestsellers : apiGet<Answer<"bestsellers">>("/api/ecom/bestsellers");
+/** One design (its own 30 days). null when the server does not know the code. */
+export const getDesign = async (code: string) => {
+  if (sampleMode()) return code === "SLX-2231" ? sample["design-SLX-2231"] : null;
+  try {
+    return await apiGet<Answer<"design-SLX-2231">>(`/api/ecom/design${qs({ code })}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+};
+export const getStock = async () =>
+  sampleMode() ? sample.stock : apiGet<Answer<"stock">>("/api/ecom/stock");
+export const getFulfilment = async (days = 30) =>
+  sampleMode()
+    ? sample.fulfilment
+    : apiGet<Answer<"fulfilment">>(`/api/ecom/fulfilment${qs({ days })}`);
+export const getComplaints = async (days = 30) =>
+  sampleMode()
+    ? sample.complaints
+    : apiGet<Answer<"complaints">>(`/api/ecom/complaints${qs({ days })}`);
 type OrderRow = (typeof sample)["orders-all"]["rows"][number];
-/** Orders for layer 3. Unfiltered = yesterday's full list. Same shape as the API: { from, to, total, sample, rows }. */
+/** Orders for layer 3. Unfiltered = yesterday's full list. Same shape as the API: { from, to, total, sample, rows }. The server sends the city only, never a customer's name, phone or address. */
 export const getOrders = async (filters: Record<string, string> = {}) => {
   const { channel, city, status, design, q } = filters;
+  if (!sampleMode())
+    return apiGet<Answer<"orders-all">>(
+      `/api/ecom/orders${qs({ channel, city, status, design, q })}`,
+    );
   // a dedicated file exists for "returned orders in Hyderabad": keep its own total (it holds the last month)
   if (city === "Hyderabad" && status === "returned" && !channel && !design && !q)
     return sample["orders-hyderabad"];
@@ -40,7 +81,8 @@ export const getOrders = async (filters: Record<string, string> = {}) => {
   );
   return { ...base, total: rows.length, rows };
 };
-export const getReports = async () => sample.reports;
+export const getReports = async () =>
+  sampleMode() ? sample.reports : apiGet<Answer<"reports">>("/api/ecom/reports");
 export type EcomSettings = (typeof sample)["settings"]["settings"];
 /** Where the first demo kept Basit's targets (in his browser). They now live on the server; anything found here is moved once. */
 const ECOM_KEY = "pulse-ecom-settings";
@@ -58,6 +100,7 @@ const keepTargets = (s: EcomSettings) => {
 };
 /** Basit's targets (same limits as the server's server/ecom/settings.js). */
 export const ECOM_RULES = {
+  monthlySalesTarget: [1_000_000, 1_000_000_000],
   dailySalesTarget: [100_000, 100_000_000],
   adCostTargetPct: [1, 100],
   coverRedDays: [1, 90],
@@ -143,7 +186,9 @@ export async function saveEcomSettings(input: Partial<EcomSettings>) {
 /** Best-seller cover colour from Basit's own limit: red under the limit, amber under the amber limit. */
 export const coverState = (days: number | null, red: number, amber: number) =>
   days == null ? "none" : days < red ? "red" : days < amber ? "amber" : "green";
-export const getAlerts = async () => sample.alerts;
+/** Basit's open alerts are part of the board answer. */
+export const getAlerts = async (board?: { alerts?: Answer<"alerts">["alerts"] }) =>
+  sampleMode() ? sample.alerts : { alerts: (board ?? (await getBoard())).alerts ?? [] };
 const read = <T>(key: string, fallback: T): T => {
   try {
     return (JSON.parse(localStorage.getItem(key) || "null") as T) ?? fallback;
@@ -364,8 +409,6 @@ export const removeDevice = async (id: string) => {
   );
   deviceList = mapDevices(data.devices);
 };
-const cancelled = (e: unknown) =>
-  e instanceof Error && /NotAllowed|AbortError|cancel/i.test(`${e.name} ${e.message}`);
 export async function passkeyLogin(): Promise<Owner> {
   const { startAuthentication } = await import("@simplewebauthn/browser");
   const optionsJSON = await call<Parameters<typeof startAuthentication>[0]["optionsJSON"]>(
@@ -376,12 +419,7 @@ export async function passkeyLogin(): Promise<Owner> {
   try {
     response = await startAuthentication({ optionsJSON });
   } catch (e) {
-    throw new ApiError(
-      cancelled(e)
-        ? `${biometric().label} cancelled`
-        : `${biometric().label} unavailable on this device`,
-      0,
-    );
+    throw new ApiError(biometricError(e instanceof Error ? e.name : ""), 0);
   }
   const data = await call<{ user: { name: string; role: string } }>(
     "POST",
@@ -405,12 +443,7 @@ export async function passkeyRegister(pin: string | undefined, deviceName: strin
   try {
     response = await startRegistration({ optionsJSON });
   } catch (e) {
-    throw new ApiError(
-      cancelled(e)
-        ? `${biometric().label} cancelled`
-        : `${biometric().label} unavailable on this device`,
-      0,
-    );
+    throw new ApiError(biometricError(e instanceof Error ? e.name : ""), 0);
   }
   const data = await call<{ devices?: ServerDevice[] }>("POST", "/api/passkey/register/verify", {
     response,
@@ -419,6 +452,43 @@ export async function passkeyRegister(pin: string | undefined, deviceName: strin
   deviceList = mapDevices(data.devices);
   store.set(FACE_HINT, "1");
   return deviceList;
+}
+export type ReportPreview = {
+  id: string;
+  name: string;
+  day: string;
+  sample: boolean;
+  savedAt: string;
+  note: string;
+  columns: { key: string; label: string; type: string }[];
+  rows: Record<string, unknown>[];
+  totals: boolean;
+};
+export const reportPreview = (id: string) =>
+  apiGet<ReportPreview>(`/api/ecom/report?id=${encodeURIComponent(id)}&format=json`);
+/** The server's own Excel (portal colours, "Saved from Salitex Pulse" stamp): real data, built where the numbers live. */
+export async function downloadServerReport(id: string) {
+  let res: Response;
+  try {
+    res = await fetch(`/api/ecom/report?id=${encodeURIComponent(id)}`, {
+      credentials: "same-origin",
+      headers: { "X-Pulse": "1" },
+    });
+  } catch {
+    throw new ApiError("Connect to download", 0);
+  }
+  if (!res.ok) throw new ApiError("Could not download report", res.status);
+  const name =
+    /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ??
+    `Salitex-${id}.xlsx`;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 export async function downloadReport(id: string) {
   switch (id) {

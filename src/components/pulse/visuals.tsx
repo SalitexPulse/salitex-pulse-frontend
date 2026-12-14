@@ -1,3 +1,4 @@
+import { markOrigin } from "./zoom";
 import type { ReactNode } from "react";
 import NumberFlow from "@number-flow/react";
 import {
@@ -18,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { money, label } from "@/data/queries";
 import { coverState } from "@/data/api";
 import { usePulse, type Pulse } from "./hooks";
+import { NotLiveBlock } from "./not-live";
+import { fieldSource } from "@/lib/pulse/not-live";
 import { useAnimateOnce, useChanged } from "./motion";
 export function Card({
   title,
@@ -37,6 +40,7 @@ export function Card({
   return (
     <section
       className={`glass-card ${tone} ${onClick ? "interactive-card" : ""} ${className}`}
+      {...(onClick ? { "data-zoom": "" } : {})}
       onClick={onClick}
       onKeyDown={(e) => {
         if (onClick && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
@@ -109,6 +113,7 @@ export function Stat({
       role="button"
       tabIndex={0}
       aria-label={`${title} details`}
+      data-zoom=""
       onClick={onClick}
       onKeyDown={(e) => {
         if (e.key === "Enter") onClick();
@@ -178,41 +183,46 @@ export function SalesChart({
 }) {
   const animate = useAnimateOnce(1000);
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 22, right: 4, bottom: 0, left: 0 }} onClick={onClick}>
-        <XAxis
-          dataKey="day"
-          axisLine={false}
-          tickLine={false}
-          tick={{ fill: "var(--muted-foreground)", fontSize: 9 }}
-          tickFormatter={(s) =>
-            new Date(`${s}T12:00:00`).toLocaleDateString("en", { weekday: "short" })
-          }
-        />
-        <YAxis hide domain={[0, 1400000]} />
-        <Tooltip cursor={false} content={<ChartTip />} />
-        <ReferenceLine y={1200000} stroke="var(--saffron)" strokeDasharray="3 4" />
-        <Bar
-          dataKey="net"
-          radius={[8, 8, 8, 8]}
-          maxBarSize={34}
-          isAnimationActive={animate}
-          animationDuration={700}
-          animationEasing="ease-out"
-        >
-          {data.map((v, i) => (
-            <Cell
-              key={v.day}
-              fill={
-                i === data.length - 1
-                  ? "var(--primary)"
-                  : `color-mix(in oklab, var(--rose-soft) ${45 + i * 7}%, var(--rose-tint))`
-              }
-            />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <div data-zoom="" className="h-full w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 22, right: 4, bottom: 0, left: 0 }} onClick={onClick}>
+          <XAxis
+            dataKey="day"
+            axisLine={false}
+            tickLine={false}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 9 }}
+            tickFormatter={(s) =>
+              new Date(`${s}T12:00:00`).toLocaleDateString("en", { weekday: "short" })
+            }
+          />
+          <YAxis hide domain={[0, 1400000]} />
+          <Tooltip cursor={false} content={<ChartTip />} />
+          <ReferenceLine y={1200000} stroke="var(--saffron)" strokeDasharray="3 4" />
+          <Bar
+            dataKey="net"
+            radius={[8, 8, 8, 8]}
+            maxBarSize={34}
+            onClick={(_d: unknown, _i: number, e: React.MouseEvent) =>
+              markOrigin(e.currentTarget as unknown as HTMLElement)
+            }
+            isAnimationActive={animate}
+            animationDuration={700}
+            animationEasing="ease-out"
+          >
+            {data.map((v, i) => (
+              <Cell
+                key={v.day}
+                fill={
+                  i === data.length - 1
+                    ? "var(--primary)"
+                    : `color-mix(in oklab, var(--rose-soft) ${45 + i * 7}%, var(--rose-tint))`
+                }
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 export function Journey({
@@ -228,19 +238,32 @@ export function Journey({
         <div
           className={`journey-row ${s.key}`}
           key={s.key}
+          data-zoom=""
           onClick={onClick}
-          title={`${s.count.toLocaleString()} orders · ${s.pct}% · details →`}
+          title={
+            s.count == null
+              ? "Not live · PostEx"
+              : `${s.count.toLocaleString()} orders · ${s.pct}% · details →`
+          }
         >
           <span className="muted">{s.label}</span>
           <div className="journey-track">
-            <div className="journey-bar" style={{ width: `${s.pct}%` }} />
+            <div className="journey-bar" style={{ width: `${s.pct ?? 0}%` }} />
           </div>
-          <strong className={s.key === "returned" ? "bad" : ""}>{s.pct}%</strong>
+          <strong className={s.key === "returned" ? "bad" : ""}>
+            {s.pct == null ? "–" : `${s.pct}%`}
+          </strong>
         </div>
       ))}
       <div className="journey-bottom">
-        {data.atRisk} orders at risk of late delivery ·{" "}
-        <span className="inline-link">see which →</span>
+        {data.atRisk == null ? (
+          <>Returned orders and late deliveries appear here once PostEx is connected</>
+        ) : (
+          <>
+            {data.atRisk} orders at risk of late delivery ·{" "}
+            <span className="inline-link">see which →</span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -272,6 +295,7 @@ export function BestTable({
             {rows.map((r) => (
               <tr
                 key={r.code}
+                data-zoom=""
                 onClick={(e) => {
                   e.stopPropagation();
                   onRow(r.code);
@@ -313,9 +337,15 @@ export function BestTable({
                   </td>
                 )}
                 <td>
-                  <span className={`ad-chip ${r.adsOn ? "" : "off"}`}>
-                    {r.adsOn ? "On" : "Off"}
-                  </span>
+                  {r.adsOn == null ? (
+                    <span className="ad-chip off" title="Not live · Meta Ads">
+                      –
+                    </span>
+                  ) : (
+                    <span className={`ad-chip ${r.adsOn ? "" : "off"}`}>
+                      {r.adsOn ? "On" : "Off"}
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -331,6 +361,7 @@ export function BestTable({
               className="best-row"
               role="button"
               tabIndex={0}
+              data-zoom=""
               onClick={() => onRow(r.code)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") onRow(r.code);
@@ -357,9 +388,11 @@ export function BestTable({
                 <div className={`cover-track ${state}`}>
                   <span style={{ width: `${Math.min(((r.cover ?? 0) / 20) * 100, 100)}%` }} />
                 </div>
-                <span className={`ad-chip ${r.adsOn ? "" : "off"}`}>
-                  Ads {r.adsOn ? "on" : "off"}
-                </span>
+                {r.adsOn != null && (
+                  <span className={`ad-chip ${r.adsOn ? "" : "off"}`}>
+                    Ads {r.adsOn ? "on" : "off"}
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -386,6 +419,7 @@ export function BarList({
         <div
           className="bar-list-row"
           key={String(r["key"] ?? r["category"] ?? i)}
+          data-zoom=""
           onClick={() => onClick?.(String(r["key"] ?? r["category"]))}
         >
           <span>
@@ -430,7 +464,17 @@ export function DetailLink({ children, onClick }: { children: ReactNode; onClick
 export function DraftStock() {
   const { data } = usePulse();
   const d = data.stock.draft;
-  if (!d || d.pieces === 0) return null;
+  const src = fieldSource(data.stock, "draft");
+  if (src?.status === "not_live")
+    return (
+      <Card title="In draft, not for sale" tone="plum">
+        <NotLiveBlock
+          source={src}
+          what="Pieces that nobody can buy yet appear here once the source is connected."
+        />
+      </Card>
+    );
+  if (!d || d.pieces == null || d.pieces === 0) return null;
   const max = Math.max(...d.top.map((x) => x.value), 1);
   return (
     <Card
