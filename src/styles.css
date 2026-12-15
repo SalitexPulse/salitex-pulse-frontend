@@ -5621,3 +5621,435 @@ a:focus-visible,
     opacity: 1 !important;
   }
 }
+
+/* ───────────── Round 8 · charts and tiles (chgs-test-01) ───────────── */
+/* sales by day: a smooth line with a soft fill; the plot never draws outside its box */
+.sales-line {
+  width: 100%;
+  min-width: 0;
+  margin: 4px 0 0;
+}
+.sales-line .recharts-wrapper,
+.sales-line .recharts-surface {
+  overflow: visible;
+}
+.sales-line text {
+  font-family: var(--font-sans);
+}
+
+/* small pictures inside a number tile */
+.mini-stat.has-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mini-stat.has-visual .editorial {
+  margin-top: 2px;
+}
+.mini-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.mini-delta.up {
+  color: var(--good-ink);
+}
+.mini-delta.down {
+  color: var(--bad-ink);
+}
+.mini-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(35, 31, 32, 0.08);
+}
+.mini-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 99px;
+  transform-origin: left;
+  animation: pulse-grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.mini-bar > i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--ink-soft);
+}
+
+/* channels: four shares stacked over the days, plus a legend you can tap */
+.channel-card-tile {
+  min-width: 0;
+}
+.channel-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.channel-flow-chart {
+  height: 158px;
+  width: 100%;
+  min-width: 0;
+}
+.channel-flow text {
+  font-family: var(--font-sans);
+}
+.channel-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+}
+.channel-legend li {
+  min-width: 0;
+}
+.channel-legend button {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 7px;
+  row-gap: 1px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.channel-legend button:hover,
+.channel-legend button:focus-visible {
+  background: var(--section-tint);
+}
+.channel-legend button > i {
+  grid-area: 1 / 1 / 3 / 2;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  align-self: start;
+  margin-top: 4px;
+}
+.channel-legend-name {
+  grid-area: 1 / 2;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.channel-legend-share {
+  grid-area: 1 / 3;
+  justify-self: end;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.channel-legend strong {
+  grid-area: 2 / 2;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.channel-legend small {
+  grid-area: 2 / 3;
+  justify-self: end;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.channel-flow .chart-tooltip span {
+  color: var(--ink-soft);
+}
+.chart-tooltip .tip-key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: baseline;
+}
+
+/* collections: one donut, and a legend with the share of every slice */
+.col-share {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.col-legend {
+  flex: 1 1 220px;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.col-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.col-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.col-legend strong {
+  font-variant-numeric: tabular-nums;
+}
+.col-legend small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the trend under a chart: the range reads left to right, and nothing is clipped */
+.sparkline .spark-scale {
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.spark-from,
+.spark-to {
+  white-space: nowrap;
+}
+.spark-range {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .channel-flow-chart {
+    height: 132px;
+  }
+  .channel-legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .col-share {
+    gap: 12px;
+    justify-content: center;
+  }
+  .col-legend {
+    flex-basis: 100%;
+  }
+  .spark-range {
+    display: none;
+  }
+  .mini-stat.has-visual {
+    gap: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-bar > span {
+    animation: none;
+  }
+}
+
+.sales-line {
+  position: relative;
+}
+.sales-now {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.sales-now small {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.col-legend {
+  max-width: 560px;
+}
+.col-legend li {
+  grid-template-columns: 10px minmax(0, 1fr) 42px 76px;
+}
+
+.mini-delta {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.mini-delta-note {
+  font-weight: 400;
+}
+@media (max-width: 520px) {
+  .mini-delta-note {
+    display: none;
+  }
+  .mini-stat small {
+    letter-spacing: 0.4px;
+  }
+}
+
+/* Nivo charts: calendar, bullet, treemap, funnel, scatter */
+.nivo-box {
+  width: 100%;
+  min-width: 0;
+}
+.calendar-box {
+  height: 168px;
+}
+.tree-box {
+  height: 262px;
+}
+.funnel-box {
+  height: 300px;
+}
+.scatter-box {
+  height: 262px;
+}
+.chart-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.nivo-box text {
+  font-family: var(--font-sans);
+}
+@media (max-width: 760px) {
+  .calendar-box {
+    height: 140px;
+  }
+  .tree-box {
+    height: 220px;
+  }
+  .funnel-box {
+    height: 250px;
+  }
+  .scatter-box {
+    height: 240px;
+  }
+}
+
+.target-bullet {
+  margin-bottom: 10px;
+}
+.target-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.target-head strong {
+  font-size: 14px;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.bullet-box {
+  height: 34px;
+}
+
+.calendar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.calendar-box {
+  flex: 0 0 150px;
+  width: 150px;
+  height: 168px;
+}
+.calendar-side {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.calendar-side p {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 0 10px;
+}
+.calendar-side p small {
+  grid-column: 1 / 3;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted-foreground);
+}
+.calendar-side p strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-side p span {
+  font-size: 12px;
+  color: var(--ink-soft);
+  align-self: end;
+}
+.cal-key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.cal-key i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.calendar-wrap {
+  justify-content: flex-start;
+}
+/* Nivo sizes the squares from the height, so the box must be wide enough for 6 weeks. */
+.calendar-box {
+  flex: 0 0 244px;
+  width: 244px;
+  height: 236px;
+}
+.calendar-side {
+  flex: 0 1 300px;
+  max-width: 320px;
+}
+@media (max-width: 760px) {
+  /* A narrow calendar box makes Nivo draw squares wider than the box, so give it the full row. */
+  .calendar-box {
+    flex: 1 1 100%;
+    width: 100%;
+    height: 168px;
+  }
+  .calendar-wrap {
+    row-gap: 14px;
+  }
+  .calendar-side {
+    flex: 1 1 100%;
+  }
+}
