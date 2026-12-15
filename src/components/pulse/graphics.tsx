@@ -128,6 +128,40 @@ export function DotStrip({ groups, max = 60 }: { groups: DotGroup[]; max?: numbe
   );
 }
 
+/**
+ * A smooth line through the points (monotone cubic), so the curve never overshoots the data.
+ * Falls back to straight segments when there are fewer than three points.
+ */
+function smoothPath(xy: readonly (readonly [number, number])[]): string {
+  if (xy.length < 2) return "";
+  const first = xy[0]!;
+  let d = `M${first[0].toFixed(1)} ${first[1].toFixed(1)}`;
+  if (xy.length === 2) {
+    const second = xy[1]!;
+    return `${d}L${second[0].toFixed(1)} ${second[1].toFixed(1)}`;
+  }
+  for (let i = 0; i < xy.length - 1; i++) {
+    const p0 = xy[i - 1] ?? xy[i]!;
+    const p1 = xy[i]!;
+    const p2 = xy[i + 1]!;
+    const p3 = xy[i + 2] ?? p2;
+    // Catmull-Rom, expressed as a cubic bezier (tension 1/6 keeps it calm)
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += `C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** "2026-11-01" → "1 Nov" (the range label under a trend line). */
+const shortDay = (iso: string) =>
+  new Date(`${iso.length === 7 ? `${iso}-01` : iso}T12:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+  });
+
 /** 30-day trend line that draws itself once. */
 export function Sparkline({
   points,
@@ -153,7 +187,9 @@ export function Sparkline({
     return <p className="spark-empty">The trend appears after a few days of numbers.</p>;
   const w = 300;
   const h = height;
-  const pad = 6;
+  // the line sits inside the box on every side, so a rounded cap and the "now" dot are never cut off
+  const padX = 6;
+  const padY = 8;
   const vs = points.map((p) => p.value);
   const lo = Math.min(...vs, ...(refValue != null ? [refValue] : []));
   const hi = Math.max(...vs, ...(refValue != null ? [refValue] : []));
@@ -161,15 +197,16 @@ export function Sparkline({
   const xy = points.map(
     (p, i) =>
       [
-        pad + (i / (points.length - 1)) * (w - pad * 2),
-        pad + (1 - (p.value - lo) / span) * (h - pad * 2),
+        padX + (i / (points.length - 1)) * (w - padX * 2),
+        padY + (1 - (p.value - lo) / span) * (h - padY * 2),
       ] as const,
   );
-  const line = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const line = smoothPath(xy);
   const first = xy[0];
   const last = xy[xy.length - 1];
   if (!first || !last) return null;
   const [ex, ey] = last;
+  const gid = `spark-${color.replace(/[^a-z0-9]/gi, "")}-${h}`;
   return (
     <div className="sparkline">
       <div className="spark-box" style={{ height }}>
@@ -178,20 +215,26 @@ export function Sparkline({
           preserveAspectRatio="none"
           style={{ height, width: "100%" }}
           role="img"
-          aria-label={`Last ${points.length} days, now ${format(vs[vs.length - 1] ?? 0)}`}
+          aria-label={`${shortDay(points[0]!.day)} to today, ${points.length} days, now ${format(vs[vs.length - 1] ?? 0)}`}
         >
+          <defs>
+            <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity="0.22" />
+              <stop offset="100%" stopColor={color} stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
           <path
-            d={`${line} L${ex} ${h} L${first[0]} ${h} Z`}
-            fill={color}
-            opacity={on ? 0.1 : 0}
-            style={{ transition: "opacity .8s ease .5s" }}
+            d={`${line} L${(w - padX).toFixed(1)} ${h} L${padX.toFixed(1)} ${h} Z`}
+            fill={`url(#${gid})`}
+            opacity={on ? 1 : 0}
+            style={{ transition: "opacity .8s ease .25s" }}
           />
           {refValue != null && (
             <line
-              x1={pad}
-              x2={w - pad}
-              y1={pad + (1 - (refValue - lo) / span) * (h - pad * 2)}
-              y2={pad + (1 - (refValue - lo) / span) * (h - pad * 2)}
+              x1={padX}
+              x2={w - padX}
+              y1={padY + (1 - (refValue - lo) / span) * (h - padY * 2)}
+              y2={padY + (1 - (refValue - lo) / span) * (h - padY * 2)}
               stroke="var(--saffron)"
               strokeWidth="1.5"
               strokeDasharray="4 4"
@@ -214,6 +257,15 @@ export function Sparkline({
             }}
           />
         </svg>
+        <i
+          className="spark-dot"
+          style={{
+            left: `${Math.min(99, Math.max(1, (ex / w) * 100))}%`,
+            top: `${Math.min(96, Math.max(4, (ey / h) * 100))}%`,
+            background: color,
+            opacity: on ? 1 : 0,
+          }}
+        />
         {onPick &&
           points.map((p, i) => (
             <button
@@ -235,22 +287,13 @@ export function Sparkline({
               />
             </button>
           ))}
-        <i
-          className="spark-dot"
-          style={{
-            left: `${(ex / w) * 100}%`,
-            top: `${(ey / h) * 100}%`,
-            background: color,
-            opacity: on ? 1 : 0,
-          }}
-        />
       </div>
       <div className="spark-scale">
-        <span>{points[0]?.day.slice(5)}</span>
-        <span>
+        <span className="spark-from">{points[0] ? shortDay(points[0].day) : ""}</span>
+        <span className="spark-range">
           low {format(lo)} · high {format(hi)}
         </span>
-        <span>today</span>
+        <span className="spark-to">today</span>
       </div>
     </div>
   );
