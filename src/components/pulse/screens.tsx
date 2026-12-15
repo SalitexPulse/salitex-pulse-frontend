@@ -58,6 +58,7 @@ import type { FieldSource } from "@/lib/pulse/not-live";
 import { notLive } from "@/data/report";
 import { ReturnReasons } from "./return-reasons";
 import { ReportActions, HistoryButton } from "./report-files";
+import { OrderFunnel, ValueTree } from "./charts";
 const DEPARTMENT_CARD: Record<string, string> = {
   ads: "ads",
   bestsellers: "bestsellers",
@@ -304,6 +305,23 @@ function BasitScreenBody({ screen }: { screen: string }) {
           <>
             <ReportCollections />
             <Card
+              title="What is selling, as area"
+              tone="saffron"
+              meta="yesterday · bigger is more"
+            >
+              <ValueTree
+                items={data.bestsellers.rows
+                  .filter((r) => r.soldYesterday > 0)
+                  .slice(0, 12)
+                  .map((r) => ({ id: r.name, value: r.soldYesterday }))}
+                onPick={(name) => {
+                  const row = data.bestsellers.rows.find((r) => r.name === name);
+                  if (row) open("bestsellers", row.code);
+                }}
+              />
+              <p className="chart-note">Each block is a design; the area is yesterday’s pieces.</p>
+            </Card>
+            <Card
               title="30 designs to watch"
               tone="saffron"
               meta={`${data.bestsellers.sample ? "SAMPLE · " : ""}${data.bestsellers.window}-day sales · red under ${data.settings.settings.coverRedDays} days`}
@@ -346,6 +364,14 @@ function BasitScreenBody({ screen }: { screen: string }) {
                 <ReturnReasons source={fieldSource(data.fulfilment, "returnsByCity")} />
               </Card>
             </div>
+            <Card title="Order funnel" tone="emerald" meta="how many orders reach each step">
+              <OrderFunnel
+                steps={data.board.journey.steps
+                  .filter((s) => ["packed", "dispatched", "delivered"].includes(s.key) && s.count != null)
+                  .map((s) => ({ id: s.key, label: s.label, value: s.count ?? 0 }))}
+              />
+              <p className="chart-note">Top to bottom: packed, dispatched, delivered.</p>
+            </Card>
           </>
         )}
         {screen === "complaints" && (
