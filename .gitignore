@@ -42,3 +42,7 @@ docs/round4/
 PLAN_ROUND*.md
 private_data/
 src/test/private/
+
+# Local copies of env templates that hold secrets (never commit)
+*.download
+src/env.*
