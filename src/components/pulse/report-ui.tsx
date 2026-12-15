@@ -1,7 +1,16 @@
 // Basit's screens built on Rasheed's E-Commerce Sale Report (src/data/report.ts is the only data source).
 // Layers: tile or card -> side panel (ReportDetails) -> one day / one channel / one collection.
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, TrendingUp, TrendingDown } from "lucide-react";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ReferenceDot,
+} from "recharts";
 import { money } from "@/data/queries";
 import { NotLiveBlock, NotLivePill } from "./not-live";
 import type { FieldSource } from "@/lib/pulse/not-live";
@@ -28,6 +37,8 @@ import { Card } from "./visuals";
 import { Donut, DotStrip, Sparkline } from "./graphics";
 import { PanelFrame } from "./panel-frame";
 import { DefaultTrend } from "./window-trend";
+import { SalesCalendar, TargetBullet, PriceScatter, type BulletRow } from "./charts";
+import { ecomSettings } from "@/data/api";
 
 const n = (v: number | null | undefined) =>
   v == null ? "–" : Math.round(v).toLocaleString("en-PK");
@@ -42,6 +53,9 @@ const launchedLabel = (d: string) =>
   });
 const monthOf = (d: string) =>
   new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
+/** "2026-11-01" → "1 Nov": the first day of the range, said plainly. */
+const monthDay = (d: string) =>
+  new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 export function SourceChip({ r }: { r: ReportData }) {
   return (
     <span className="src-chip">
@@ -58,19 +72,57 @@ export function Mini({
   value,
   tone,
   source,
+  /** a small picture under the number: a ring, a bar, a trend. The number keeps its place. */
+  visual,
+  /** change in percent; the arrow and its colour carry the meaning, so the number stays light */
+  delta,
+  deltaNote,
 }: {
   title: string;
   value: ReactNode;
   tone?: "bad" | "good" | undefined;
   /** the field's source from the server: when it is not live, a dash and the grey pill replace the number */
   source?: FieldSource | undefined;
+  visual?: ReactNode;
+  delta?: number | null | undefined;
+  deltaNote?: string | undefined;
 }) {
   const dead = source?.status === "not_live";
   return (
-    <div className="mini-stat">
+    <div className={`mini-stat ${visual ? "has-visual" : ""}`}>
       <small>{title}</small>
       <div className={`editorial ${dead ? "" : (tone ?? "")}`}>{dead ? "–" : value}</div>
       {dead ? <NotLivePill source={source} /> : null}
+      {!dead && delta != null && (
+        <span
+          className={`mini-delta ${delta > 0 ? "up" : delta < 0 ? "down" : ""}`}
+          title={deltaNote ? `${deltaNote}` : undefined}
+        >
+          {delta > 0 ? <TrendingUp size={12} /> : delta < 0 ? <TrendingDown size={12} /> : "–"}
+          {Math.abs(Math.round(delta))}%
+          {deltaNote ? <span className="mini-delta-note">{deltaNote}</span> : null}
+        </span>
+      )}
+      {!dead && visual}
+    </div>
+  );
+}
+
+/** A thin progress bar with an optional goal mark: "how far to the target". */
+function MiniBar({ pct, mark, color }: { pct: number; mark?: number; color?: string }) {
+  return (
+    <div
+      className="mini-bar"
+      role="img"
+      aria-label={`${Math.round(pct)}%${mark != null ? `, target at ${Math.round(mark)}%` : ""}`}
+    >
+      <span
+        style={{
+          width: `${Math.min(100, Math.max(0, pct))}%`,
+          background: color ?? "var(--section)",
+        }}
+      />
+      {mark != null && <i style={{ left: `${Math.min(100, Math.max(0, mark))}%` }} />}
     </div>
   );
 }
@@ -106,6 +158,112 @@ function Bars({
           <i />
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The tooltip for the sales line: the same words the bars used (day · money, then "View details"). */
+function SalesTip({
+  active,
+  payload,
+}: {
+  active?: boolean | undefined;
+  payload?: readonly { payload?: { date?: string; value?: number; suits?: number } }[] | undefined;
+}) {
+  const p = payload?.[0]?.payload;
+  if (!active || !p?.date) return null;
+  return (
+    <div className="chart-tooltip">
+      <strong>
+        {dayLabel(p.date)} · {money(p.value ?? null)}
+      </strong>
+      <span>{n(p.suits)} suits · View details →</span>
+    </div>
+  );
+}
+
+/**
+ * Sales by day as a smooth line with a soft fill, and the latest day called out.
+ * Same days, same words as the bars it replaces; a tap (or Enter on a day) opens that day.
+ */
+function SalesLine({
+  r,
+  onPick,
+  height = 168,
+}: {
+  r: ReportData;
+  onPick: (date: string) => void;
+  height?: number;
+}) {
+  const data = r.daily.map((d) => ({ date: d.date, value: d.value, suits: d.suits }));
+  const last = data[data.length - 1];
+  const top = Math.max(...data.map((d) => d.value), 1) * 1.12;
+  if (!last) return <p className="spark-empty">No days yet.</p>;
+  return (
+    <div
+      className="sales-line"
+      style={{ height }}
+      role="img"
+      aria-label={`Sales by day, ${monthDay(data[0]?.date ?? r.reportDate)} to ${monthDay(last.date)}; latest ${money(last.value)}. Open "all days" for the list.`}
+    >
+      <span className="sales-now">
+        <small>latest</small>
+        {money(last.value)}
+      </span>
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart
+          data={data}
+          margin={{ top: 24, right: 8, bottom: 0, left: 8 }}
+          onClick={(next: { activeTooltipIndex?: number }) => {
+            const i = next?.activeTooltipIndex;
+            const pick = i == null ? undefined : data[i];
+            if (pick) onPick(pick.date);
+          }}
+        >
+          <defs>
+            <linearGradient id="sales-line-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.3} />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <XAxis
+            dataKey="date"
+            axisLine={false}
+            tickLine={false}
+            interval="preserveStartEnd"
+            minTickGap={24}
+            tick={{ fill: "var(--ink-soft)", fontSize: 11 }}
+            tickFormatter={(v: string) => dayLabel(v)}
+          />
+          <YAxis hide domain={[0, top]} />
+          <Tooltip
+            content={<SalesTip />}
+            cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
+            wrapperStyle={{ outline: "none" }}
+          />
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke="var(--primary)"
+            strokeWidth={2}
+            fill="url(#sales-line-fill)"
+            dot={false}
+            activeDot={{ r: 4, strokeWidth: 2, stroke: "#fff", fill: "var(--primary)" }}
+            animationDuration={800}
+            animationEasing="ease-out"
+            style={{ cursor: "pointer" }}
+          />
+          <ReferenceDot
+            x={last.date}
+            y={last.value}
+            r={5}
+            fill="var(--primary)"
+            stroke="#fff"
+            strokeWidth={2}
+            isFront
+          />
+        </AreaChart>
+      </ResponsiveContainer>
     </div>
   );
 }
@@ -220,69 +378,121 @@ function YesterdayCard() {
   );
 }
 
-function ChannelWheel({ onPick }: { onPick: (platform: string) => void }) {
+/** One colour per channel, used by the chart and its legend. */
+const CHANNEL_COLORS: Record<string, string> = {
+  Online: "var(--primary)",
+  Sanaullah: "var(--saffron)",
+  LAAM: "var(--emerald)",
+  Daraz: "var(--indigo)",
+};
+const channelName = (platform: string) => platform.replace(" (units)", "");
+const channelColor = (platform: string) => CHANNEL_COLORS[channelName(platform)] ?? "var(--plum)";
+
+/**
+ * Where the money comes from, day by day: the four channels stacked, so the mix and its drift are visible.
+ * A single total hides which channel moved; this shows the share and its change at the same time.
+ */
+function ChannelFlow({ onPick }: { onPick: (platform: string) => void }) {
   const { data: r } = useReport();
   const c = channels(r);
-  const spots = [
-    { x: 2, y: 4 },
-    { x: 238, y: 4 },
-    { x: 2, y: 152 },
-    { x: 238, y: 152 },
-  ];
+  const keys = c.rows.map((p) => channelName(p.platform));
+  const data = r.daily.map((d, i) => {
+    const row: Record<string, string | number> = { date: d.date };
+    for (const p of c.rows) row[channelName(p.platform)] = p.series[i] ?? 0;
+    return row;
+  });
+  const total = c.value ?? 0;
   return (
-    <svg className="wheel" viewBox="0 0 340 236" role="group" aria-label="Sales by channel">
-      {c.rows.map((p, i) => {
-        const s = spots[i] ?? spots[0]!;
-        return (
-          <line
-            key={p.platform}
-            className="wheel-spoke"
-            x1="170"
-            y1="118"
-            x2={s.x + 50}
-            y2={s.y + 40}
-          />
-        );
-      })}
-      <circle className="wheel-hub" cx="170" cy="118" r="46" />
-      <text x="170" y="116" textAnchor="middle" className="wheel-hub-num">
-        {n(c.orders)}
-      </text>
-      <text x="170" y="132" textAnchor="middle" className="wheel-hub-sub">
-        orders
-      </text>
-      <text x="170" y="147" textAnchor="middle" className="wheel-hub-sub">
-        {money(r.target.achieved)}
-      </text>
-      {c.rows.map((p, i) => {
-        const s = spots[i] ?? spots[0]!;
-        return (
-          <g
-            key={p.platform}
-            role="button"
-            tabIndex={0}
-            className="wheel-node"
-            aria-label={`${p.platform}: ${money(p.value)}`}
-            data-zoom=""
-            onClick={() => onPick(p.platform)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onPick(p.platform);
-            }}
-          >
-            <rect x={s.x} y={s.y} width="100" height="80" rx="14" />
-            <text x={s.x + 50} y={s.y + 24} textAnchor="middle" className="wheel-name">
-              {p.platform.replace(" (units)", "")}
-            </text>
-            <text x={s.x + 50} y={s.y + 46} textAnchor="middle" className="wheel-val">
-              {money(p.value)}
-            </text>
-            <text x={s.x + 50} y={s.y + 65} textAnchor="middle" className="wheel-sub">
-              {n(p.orders)} {p.platform.startsWith("LAAM") ? "units" : "orders"}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div className="channel-flow">
+      <div
+        className="channel-flow-chart"
+        role="img"
+        aria-label={`Sales by channel, ${dayLabel(r.daily[0]?.date ?? r.reportDate)} to ${dayLabel(
+          r.daily[r.daily.length - 1]?.date ?? r.reportDate,
+        )}: ${c.rows.map((p) => `${channelName(p.platform)} ${money(p.value)}`).join(", ")}`}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 6, right: 2, bottom: 0, left: 2 }}>
+            <defs>
+              {keys.map((k) => (
+                <linearGradient key={k} id={`flow-${k}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={CHANNEL_COLORS[k] ?? "var(--plum)"} stopOpacity={0.85} />
+                  <stop
+                    offset="100%"
+                    stopColor={CHANNEL_COLORS[k] ?? "var(--plum)"}
+                    stopOpacity={0.35}
+                  />
+                </linearGradient>
+              ))}
+            </defs>
+            <XAxis
+              dataKey="date"
+              axisLine={false}
+              tickLine={false}
+              interval="preserveStartEnd"
+              minTickGap={30}
+              tick={{ fill: "var(--ink-soft)", fontSize: 10 }}
+              tickFormatter={(v: string) => dayLabel(v)}
+            />
+            <YAxis hide />
+            <Tooltip
+              cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
+              wrapperStyle={{ outline: "none" }}
+              content={({ active, payload, label }) => {
+                if (!active || !payload?.length) return null;
+                return (
+                  <div className="chart-tooltip">
+                    <strong>{dayLabel(String(label))}</strong>
+                    {payload.map((row) => (
+                      <span key={String(row.dataKey)}>
+                        <i
+                          className="tip-key"
+                          style={{ background: CHANNEL_COLORS[String(row.dataKey)] }}
+                        />
+                        {String(row.dataKey)} · {money(Number(row.value ?? 0))}
+                      </span>
+                    ))}
+                  </div>
+                );
+              }}
+            />
+            {keys.map((k) => (
+              <Area
+                key={k}
+                type="monotone"
+                dataKey={k}
+                stackId="channels"
+                stroke={CHANNEL_COLORS[k] ?? "var(--plum)"}
+                strokeWidth={1.2}
+                fill={`url(#flow-${k})`}
+                animationDuration={700}
+                animationEasing="ease-out"
+              />
+            ))}
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="channel-legend">
+        {c.rows.map((p) => {
+          const share = total > 0 && p.value != null ? (p.value / total) * 100 : null;
+          return (
+            <li key={p.platform}>
+              <button type="button" onClick={() => onPick(p.platform)} data-zoom="">
+                <i style={{ background: channelColor(p.platform) }} />
+                <span className="channel-legend-name">{channelName(p.platform)}</span>
+                <span className="channel-legend-share">
+                  {share == null ? "–" : share > 0 && share < 1 ? "under 1%" : `${Math.round(share)}%`}
+                </span>
+                <strong>{money(p.value)}</strong>
+                <small>
+                  {n(p.orders)} {p.platform.startsWith("LAAM") ? "units" : "orders"}
+                </small>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -304,15 +514,9 @@ export function ReportToday() {
           meta="Rs lakh a day · tap a day"
           className="days-card"
         >
-          <Bars
-            values={r.daily.map((d) => d.value)}
-            labels={r.daily.map((d) => dayLabel(d.date))}
-            format={(v) => money(v)}
-            highlight={r.daily.length - 1}
-            onPick={(i) => open("r-days", r.daily[i]?.date)}
-          />
+          <SalesLine r={r} onPick={(d) => open("r-days", d)} />
           <div className="rbars-foot">
-            <span>1 Nov</span>
+            <span>{monthDay(r.daily[0]?.date ?? r.reportDate)}</span>
             <button type="button" className="link-btn" onClick={() => open("r-days", lastDate)}>
               all days <ArrowUpRight size={12} />
             </button>
@@ -323,9 +527,9 @@ export function ReportToday() {
           title="Where orders come from"
           tone="emerald"
           meta={`${monthOf(r.reportDate)} so far`}
-          className="wheel-card"
+          className="channel-card-tile"
         >
-          <ChannelWheel onPick={(p) => open("r-channels", p)} />
+          <ChannelFlow onPick={(p) => open("r-channels", p)} />
         </Card>
       </div>
     </div>
@@ -340,12 +544,76 @@ export function ReportSales() {
   const y = yesterday(r);
   const mix = mixRows(r);
   const mixMax = Math.max(...mix.map((m) => Math.max(m.yesterdayPct, m.monthPct)), 1);
+  const pace = targetPace(r);
+  // the last 7 days against the 7 before them, so each arrow compares like with like
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const change = (xs: number[]) => {
+    const before = avg(xs.slice(-14, -7));
+    return before ? Math.round((avg(xs.slice(-7)) / before - 1) * 100) : null;
+  };
+  const salesDelta = change(r.daily.map((d) => d.value));
+  const suitsDelta = change(r.daily.map((d) => d.suits));
+  const best = Math.max(...r.daily.map((d) => d.value), 1);
+  const adTarget = ecomSettings().adCostTargetPct;
+  const bullets: BulletRow[] = [
+    {
+      id: "sales",
+      title: `${monthOf(r.reportDate)} sales`,
+      ranges: [pace.monthly * 0.6, pace.monthly * 0.85, pace.monthly],
+      measures: [pace.achieved],
+      markers: [pace.forecast],
+      unit: "Rs",
+    },
+    ...(ads.costPct == null
+      ? []
+      : [
+          {
+            id: "ads",
+            title: "Ad cost of sales",
+            ranges: [adTarget * 0.8, adTarget, adTarget * 1.5],
+            measures: [ads.costPct],
+            unit: "%",
+          },
+        ]),
+    ...(ads.returnPct == null
+      ? []
+      : [
+          {
+            id: "returns",
+            title: "Return rate",
+            ranges: [12, 22, 35],
+            measures: [ads.returnPct],
+            unit: "%",
+          },
+        ]),
+  ];
+
   return (
     <>
       <div className="section-metrics">
-        <Mini title={`${monthOf(r.reportDate)} sales, Rs`} value={n(r.target.achieved)} />
-        <Mini title="Suits sold" value={n(r.target.units)} />
-        <Mini title="Yesterday" value={money(y.value)} />
+        <Mini
+          title={`${monthOf(r.reportDate)} sales, Rs`}
+          value={n(r.target.achieved)}
+          visual={<MiniBar pct={pace.achievedPct} />}
+          delta={salesDelta}
+          deltaNote="vs last week"
+        />
+        <Mini
+          title="Suits sold"
+          value={n(r.target.units)}
+          visual={<MiniBars values={r.daily.slice(-14).map((d) => d.suits)} />}
+          delta={suitsDelta}
+          deltaNote="vs last week"
+        />
+        <Mini
+          title="Yesterday"
+          value={money(y.value)}
+          visual={
+            <MiniBar pct={(y.value / best) * 100} color="var(--saffron)" mark={100} />
+          }
+          delta={y.vsWeekPct}
+          deltaNote="vs 7-day average"
+        />
       </div>
       <Card
         title="Every day"
@@ -353,13 +621,7 @@ export function ReportSales() {
         meta="Rs lakh · suits underneath"
         onClick={() => open("r-days")}
       >
-        <Bars
-          values={r.daily.map((d) => d.value)}
-          labels={r.daily.map((d) => dayLabel(d.date))}
-          format={(v) => money(v)}
-          highlight={r.daily.length - 1}
-          onPick={(i) => open("r-days", r.daily[i]?.date)}
-        />
+        <SalesLine r={r} onPick={(d) => open("r-days", d)} />
         <Sparkline
           points={r.daily.map((d) => ({ day: d.date, value: d.suits }))}
           color="var(--emerald)"
@@ -368,6 +630,23 @@ export function ReportSales() {
           onPick={(i) => open("r-days", r.daily[i]?.date)}
         />
       </Card>
+      <div className="two-up">
+        <Card
+          title="Month at a glance"
+          tone="rose"
+          meta={`${r.daily.length} days · darker is more`}
+          onClick={() => open("r-days")}
+        >
+          <SalesCalendar days={r.daily.map((d) => ({ date: d.date, value: d.value }))} />
+          <p className="chart-note">One square per day. The last row is the latest week.</p>
+        </Card>
+        <Card title="Targets" tone="indigo" meta="bar is now · line is the goal">
+          {bullets.map((row) => (
+            <TargetBullet key={row.id} row={row} />
+          ))}
+          <p className="chart-note">The line on sales is the forecast. Ad cost target is {adTarget}%.</p>
+        </Card>
+      </div>
       <Card title="What sold" tone="saffron" meta="share of suits · yesterday vs the month">
         <div className="mix-list">
           {mix.map((m) => (
@@ -509,6 +788,12 @@ export function ReportAdsTop() {
           title="Cost of sales"
           value={rs(a.costPct, (v) => `${v.toFixed(0)}%`)}
           source={fs["online[].spend"]}
+          tone={a.costPct != null && a.costPct > 15 ? "bad" : undefined}
+          visual={
+            a.costPct == null ? undefined : (
+              <MiniBar pct={a.costPct} color="var(--indigo)" />
+            )
+          }
         />
         <Mini
           title="Per order"
@@ -553,6 +838,56 @@ export function adsDays(r: ReportData, target: number) {
   };
 }
 
+/** One colour per collection in the share donut; the tail goes to "other". */
+const COL_COLORS = [
+  "var(--primary)",
+  "var(--saffron)",
+  "var(--emerald)",
+  "var(--indigo)",
+  "var(--plum)",
+  "#e8799f",
+];
+
+/** The collections as one donut: each slice is that collection's share of the pieces sold. */
+function CollectionShare({ cols }: { cols: ReturnType<typeof collectionsView> }) {
+  const total = cols.reduce((s, c) => s + c.sold, 0);
+  if (!total) return null;
+  const named = cols.slice(0, COL_COLORS.length).map((c, i) => ({
+    name: c.name,
+    sold: c.sold,
+    color: COL_COLORS[i] ?? "var(--plum)",
+  }));
+  const rest = cols.slice(COL_COLORS.length).reduce((s, c) => s + c.sold, 0);
+  const parts = rest > 0 ? [...named, { name: "Other", sold: rest, color: "rgba(35,31,32,.3)" }] : named;
+  return (
+    <Card
+      title="Share of collections"
+      tone="saffron"
+      meta={`${cols.length} collections · pieces sold`}
+    >
+      <div className="col-share">
+        <Donut
+          size={168}
+          stroke={20}
+          center={n(total)}
+          sub="suits sold"
+          parts={parts.map((p) => ({ value: p.sold, color: p.color, label: p.name }))}
+        />
+        <ul className="col-legend">
+          {parts.map((p) => (
+            <li key={p.name}>
+              <i style={{ background: p.color }} />
+              <span>{p.name}</span>
+              <strong>{Math.round((p.sold / total) * 100)}%</strong>
+              <small>{n(p.sold)} sold</small>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
+  );
+}
+
 export function ReportCollections() {
   const { data: r } = useReport();
   const { open } = useLayerActions();
@@ -579,6 +914,18 @@ export function ReportCollections() {
           tone={flagged.length ? "bad" : undefined}
         />
       </div>
+      <CollectionShare cols={cols} />
+      <Card
+        title="Price against sold"
+        tone="saffron"
+        meta="one dot per collection · tap to open"
+      >
+        <PriceScatter
+          rows={cols.map((c) => ({ name: c.name, price: c.price, sold: c.sold }))}
+          onPick={(name) => open("r-collections", name)}
+        />
+        <p className="chart-note">Right of centre is dearer, higher up is moving faster.</p>
+      </Card>
       <div className="col-grid">
         {cols.map((c) => (
           <button
@@ -680,7 +1027,16 @@ export function ReportStock() {
       <div className="section-metrics">
         <Mini title="Pieces" value={n(s.totals.qty)} />
         <Mini title="Retail value" value={money(s.totals.retail)} />
-        <Mini title="After discount" value={money(s.totals.afterDiscount)} />
+        <Mini
+          title="After discount"
+          value={money(s.totals.afterDiscount)}
+          visual={
+            <MiniBar
+              pct={s.totals.retail ? (s.totals.afterDiscount / s.totals.retail) * 100 : 0}
+              color="var(--plum)"
+            />
+          }
+        />
       </div>
       <Card
         title="Stock by type"
