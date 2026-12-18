@@ -2,12 +2,12 @@
 // Built on Nivo, with one theme so they look like the Recharts line and area charts: same fonts,
 // same ink, same glass tooltip, same calm motion.
 import type { ReactNode } from "react";
-import { ResponsiveTimeRange } from "@nivo/calendar";
 import { ResponsiveBullet } from "@nivo/bullet";
 import { ResponsiveTreeMap } from "@nivo/treemap";
 import { ResponsiveFunnel } from "@nivo/funnel";
-import { ResponsiveScatterPlot } from "@nivo/scatterplot";
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from "recharts";
 import { money } from "@/data/queries";
+import { Tip } from "./tip";
 
 /** One colour per series, in the portal's own colours. */
 export const CHART_COLORS = [
@@ -47,11 +47,13 @@ const CHART_THEME = {
     container: {
       background: "rgba(255, 255, 255, 0.95)",
       color: "var(--foreground)",
-      fontSize: 12,
-      borderRadius: "12px",
+      fontSize: 11.5,
+      lineHeight: 1.35,
+      borderRadius: "10px",
       border: "1px solid rgba(255, 255, 255, 0.9)",
       boxShadow: "0 10px 30px -10px rgba(35, 31, 32, 0.3)",
-      padding: "9px 12px",
+      padding: "6px 9px",
+      maxWidth: 210,
       fontFamily: "var(--font-sans)",
     },
   },
@@ -67,56 +69,145 @@ function Note({ children }: { children: ReactNode }) {
   return <p className="chart-note">{children}</p>;
 }
 
-/** A run of days, one square each: strong days are dark, quiet days are pale. */
-export function SalesCalendar({ days }: { days: { date: string; value: number }[] }) {
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const isoOf = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** "3.2L" for 3,20,000: short enough for a calendar square. */
+const lakh = (v: number) => {
+  const l = v / 1e5;
+  return `${l >= 10 ? Math.round(l) : l.toFixed(1)}L`;
+};
+
+/**
+ * A real month grid for the sales glance: Monday to Sunday, one square per day, the last 30 days shown.
+ * Darker square = more money. Every day can be opened; the side keeps the best and the quietest day.
+ */
+export function SalesCalendar({
+  days,
+  onPick,
+  weeks = false,
+}: {
+  days: { date: string; value: number }[];
+  onPick?: (date: string) => void;
+  /** show the total of each week under the grid (used in the calendar view) */
+  weeks?: boolean;
+}) {
   if (days.length < 7) return <p className="spark-empty">The calendar appears after a week of numbers.</p>;
-  const from = days[0]!.date;
-  const to = days[days.length - 1]!.date;
-  const sorted = [...days].sort((a, b) => b.value - a.value);
+  const shown = days.slice(-30); // the full 30-day window, ending on the latest day
+  const from = shown[0]!.date;
+  const to = shown[shown.length - 1]!.date;
+  const sorted = [...shown].sort((a, b) => b.value - a.value);
   const best = sorted[0];
   const quiet = sorted[sorted.length - 1];
+  const max = Math.max(...shown.map((d) => d.value), 1);
+  const min = Math.min(...shown.map((d) => d.value));
+  const shade = (v: number) =>
+    max === min ? 2 : Math.min(4, Math.max(0, Math.round(((v - min) / (max - min)) * 4)));
+  const byDate = new Map(shown.map((d) => [d.date, d.value]));
+  const first = new Date(`${from}T12:00:00`);
+  const last = new Date(`${to}T12:00:00`);
+  const start = new Date(first);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // the Monday of the first week
+  const cells: string[] = [];
+  for (const d = new Date(start); cells.length < 42; d.setDate(d.getDate() + 1)) {
+    cells.push(isoOf(d));
+    if (d >= last && d.getDay() === 0) break; // Sunday of the last week
+  }
+  const rows: string[][] = [];
+  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
   const say = (iso: string) =>
     new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" });
+  const long = (iso: string) =>
+    new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+  const month = (iso: string) =>
+    new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
+  const title = month(from) === month(to) ? month(to) : `${month(from)} – ${month(to)}`;
   return (
     <div className="calendar-wrap">
-      <div
-        className="nivo-box calendar-box"
-        role="img"
-        aria-label={`Sales for each day from ${from} to ${to}. Darker means more money.`}
-      >
-        <ResponsiveTimeRange
-        data={days.map((d) => ({ day: d.date, value: d.value }))}
-        from={from}
-        to={to}
-        colors={[
-          "rgba(194, 24, 91, 0.12)",
-          "rgba(194, 24, 91, 0.3)",
-          "rgba(194, 24, 91, 0.5)",
-          "rgba(194, 24, 91, 0.72)",
-          "var(--primary)",
-        ]}
-        emptyColor="rgba(35, 31, 32, 0.06)"
-        margin={{ top: 4, right: 4, bottom: 4, left: 44 }}
-        dayRadius={3}
-        weekdayLegendOffset={6}
-        weekdayTicks={[1, 3, 5]}
-        weekdays={["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]}
-        valueFormat={(v) => money(v)}
-        theme={CHART_THEME}
-        {...MOTION}
-        tooltip={({ day, value }) => (
-          <div className="chart-tooltip">
-            <strong>
-              {new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", {
-                weekday: "short",
-                day: "numeric",
-                month: "short",
-              })}
-            </strong>
-            <span>{value}</span>
-          </div>
+      <div className="cal-month">
+        <div className="cal-top">
+          <strong>{title}</strong>
+          <span>{shown.length === 30 ? "last 30 days" : `${shown.length} days`}</span>
+        </div>
+        <div
+          className="cal-grid"
+          role="group"
+          aria-label={`Sales by day from ${long(from)} to ${long(to)}. Darker square means more money.`}
+        >
+          {WEEKDAYS.map((w) => (
+            <span key={w} className="cal-wd" aria-hidden="true">
+              {w}
+            </span>
+          ))}
+          {rows.flatMap((row, ri) =>
+            row.map((iso, ci) => {
+              const v = byDate.get(iso);
+              if (v == null) {
+                return <span key={iso} className="cal-day cal-out" aria-hidden="true" />;
+              }
+              const s = shade(v);
+              const face = (
+                <span className={`cal-cell s${s}`}>
+                  {Number(iso.slice(8))}
+                  <small>{lakh(v)}</small>
+                </span>
+              );
+              if (!onPick) {
+                return (
+                  <span key={iso} className="cal-day" role="img" aria-label={`${long(iso)}: ${money(v)}`}>
+                    {face}
+                  </span>
+                );
+              }
+              const align = ci <= 1 ? "left" : ci >= 5 ? "right" : "center";
+              return (
+                <Tip
+                  key={iso}
+                  focusable={false}
+                  align={align}
+                  side={ri === 0 ? "bottom" : "top"}
+                  label={
+                    <>
+                      <strong>{long(iso)}</strong>
+                      <span>{money(v)}</span>
+                    </>
+                  }
+                >
+                  <button
+                    type="button"
+                    className="cal-day"
+                    aria-label={`${long(iso)}: ${money(v)}. Open this day.`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPick(iso);
+                    }}
+                  >
+                    {face}
+                  </button>
+                </Tip>
+              );
+            }),
+          )}
+        </div>
+        {weeks && (
+          <ul className="cal-weeks">
+            {rows.map((row, ri) => {
+              const days = row.filter((iso) => byDate.has(iso));
+              const total = days.reduce((sum, iso) => sum + (byDate.get(iso) ?? 0), 0);
+              if (!days.length || !total) return null;
+              return (
+                <li key={ri}>
+                  <span>Week of {say(days[0]!)}</span>
+                  <strong>{money(total)}</strong>
+                </li>
+              );
+            })}
+          </ul>
         )}
-        />
       </div>
       <div className="calendar-side">
         {best && (
@@ -135,11 +226,11 @@ export function SalesCalendar({ days }: { days: { date: string; value: number }[
         )}
         <div className="cal-key" aria-hidden="true">
           <span>less</span>
-          <i style={{ background: "rgba(194, 24, 91, 0.12)" }} />
-          <i style={{ background: "rgba(194, 24, 91, 0.3)" }} />
-          <i style={{ background: "rgba(194, 24, 91, 0.5)" }} />
-          <i style={{ background: "rgba(194, 24, 91, 0.72)" }} />
-          <i style={{ background: "var(--primary)" }} />
+          <i className="s0" />
+          <i className="s1" />
+          <i className="s2" />
+          <i className="s3" />
+          <i className="s4" />
           <span>more</span>
         </div>
       </div>
@@ -308,7 +399,31 @@ export function OrderFunnel({ steps }: { steps: { id: string; label: string; val
   );
 }
 
-/** Price against pieces sold: are the dearer collections moving? */
+type ScatterDatum = { name: string; price: number; sold: number };
+function ScatterTip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: ScatterDatum }>;
+}) {
+  const p = payload?.[0]?.payload;
+  if (!active || !p) return null;
+  const format = (v: number) => v.toLocaleString("en-PK");
+  return (
+    <div className="chart-tooltip">
+      <strong>{p.name}</strong>
+      <span>
+        Rs {format(p.price)} · {format(p.sold)} sold
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Price against pieces sold: one dot per collection, joined with a line from the lowest
+ * price to the highest, so the trend is easy to follow. A tap on a dot opens that collection.
+ */
 export function PriceScatter({
   rows,
   onPick,
@@ -317,54 +432,177 @@ export function PriceScatter({
   onPick?: (name: string) => void;
 }) {
   if (rows.length < 2) return <p className="spark-empty">The comparison appears with two or more collections.</p>;
-  const data = [
-    {
-      id: "collections",
-      data: rows.map((r) => ({ x: r.price, y: r.sold, name: r.name })),
-    },
-  ];
+  const data = [...rows].sort((a, b) => a.price - b.price || b.sold - a.sold);
   const format = (v: number) => v.toLocaleString("en-PK");
   return (
-    <div className="nivo-box scatter-box">
-      <ResponsiveScatterPlot
-        data={data}
-        margin={{ top: 16, right: 20, bottom: 44, left: 48 }}
-        xScale={{ type: "linear", min: 0, max: "auto" }}
-        yScale={{ type: "linear", min: 0, max: "auto" }}
-        nodeSize={12}
-        colors={["var(--primary)"]}
-        axisBottom={{
-          legend: "Price, Rs",
-          legendPosition: "middle",
-          legendOffset: 34,
-          tickValues: 4,
-          format: (v: number) => `${Math.round(v / 1000)}k`,
-        }}
-        axisLeft={{
-          legend: "Sold",
-          legendPosition: "middle",
-          legendOffset: -40,
-          tickValues: 5,
-        }}
-        enableGridX={false}
-        onClick={(node) => {
-          const d = node.data as unknown as { name?: string };
-          if (onPick && d.name) onPick(d.name);
-        }}
-        theme={CHART_THEME}
-        {...MOTION}
-        tooltip={({ node }) => {
-          const d = node.data as unknown as { name?: string };
+    <div
+      className="scatter-box"
+      role="img"
+      aria-label={`Price against pieces sold for ${data.length} collections, joined from the lowest price to the highest: ${data
+        .map((d) => `${d.name} Rs ${format(d.price)}, ${format(d.sold)} sold`)
+        .join("; ")}. Tap a point to open the collection.`}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart
+          data={data}
+          margin={{ top: 14, right: 16, bottom: 30, left: 0 }}
+          onClick={(next: { activeTooltipIndex?: number }) => {
+            const i = next?.activeTooltipIndex;
+            const pick = i == null ? undefined : data[i];
+            if (pick && onPick) onPick(pick.name);
+          }}
+        >
+          <XAxis
+            dataKey="price"
+            type="number"
+            domain={[0, "auto"]}
+            axisLine={{ stroke: "var(--border)" }}
+            tickLine={false}
+            tickCount={4}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 10 }}
+            tickFormatter={(v: number) => `${Math.round(v / 1000)}k`}
+            label={{
+              value: "Price, Rs",
+              position: "insideBottom",
+              offset: -14,
+              fontSize: 10,
+              fill: "var(--muted-foreground)",
+            }}
+          />
+          <YAxis
+            dataKey="sold"
+            type="number"
+            domain={[0, "auto"]}
+            width={40}
+            axisLine={false}
+            tickLine={false}
+            tickCount={5}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 10 }}
+            label={{
+              value: "Sold",
+              angle: -90,
+              position: "insideLeft",
+              offset: 10,
+              fontSize: 10,
+              fill: "var(--muted-foreground)",
+            }}
+          />
+          <Tooltip
+            content={<ScatterTip />}
+            cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
+            allowEscapeViewBox={{ x: false, y: false }}
+            wrapperStyle={{ outline: "none", maxWidth: 210, pointerEvents: "none", zIndex: 4 }}
+          />
+          <Line
+            type="monotone"
+            dataKey="sold"
+            stroke="var(--primary)"
+            strokeWidth={1.75}
+            dot={{ r: 4.5, fill: "var(--primary)", stroke: "#fff", strokeWidth: 2 }}
+            activeDot={{ r: 6, fill: "var(--primary)", stroke: "#fff", strokeWidth: 2 }}
+            animationDuration={800}
+            animationEasing="ease-out"
+            style={{ cursor: "pointer" }}
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export type PiePart = { name: string; sold: number; color: string };
+
+/** Point on a circle: angle 0 is the top, and it grows clockwise. */
+function piePoint(cx: number, cy: number, r: number, a: number) {
+  return [cx + r * Math.sin(a), cy - r * Math.cos(a)] as const;
+}
+function pieArc(cx: number, cy: number, r: number, from: number, to: number) {
+  const [x1, y1] = piePoint(cx, cy, r, from);
+  const [x2, y2] = piePoint(cx, cy, r, to);
+  const large = to - from > Math.PI ? 1 : 0;
+  return `M${cx} ${cy}L${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}Z`;
+}
+
+/**
+ * A real pie: one slice per collection, sized by pieces sold.
+ * A slice can be pulled out of the pie (the cut pie in the details modal), and a click on a slice picks it.
+ */
+export function CollectionPie({
+  parts,
+  total,
+  active,
+  onPick,
+  size = 196,
+}: {
+  parts: PiePart[];
+  total: number;
+  /** the slice that sits pulled out of the pie; null or missing = all slices in place */
+  active?: string | null;
+  /** a slice you can pick ("Other" is left out: it is many collections, not one) */
+  onPick?: (name: string) => void;
+  size?: number;
+}) {
+  const r = 92;
+  let acc = 0;
+  const slices = parts.map((p) => {
+    const share = total > 0 ? Math.max(0, p.sold) / total : 0;
+    const from = acc * Math.PI * 2;
+    acc += share;
+    const to = acc * Math.PI * 2;
+    return { ...p, share, from, to, mid: (from + to) / 2 };
+  });
+  return (
+    <div className="pie-wrap" style={{ width: size, height: size }}>
+      <svg
+        viewBox="0 0 200 200"
+        width={size}
+        height={size}
+        role="group"
+        aria-label={slices
+          .map((s) => `${s.name} ${Math.round(s.share * 100)}%`)
+          .join(", ")}
+      >
+        {slices.map((s) => {
+          const can = !!onPick && s.name !== "Other";
+          const pulled = active === s.name;
+          const shift = pulled ? 12 : 0;
+          const d =
+            s.share >= 0.9999
+              ? `M100 8A92 92 0 1 1 99.9 8Z`
+              : pieArc(100, 100, r, s.from, s.to);
           return (
-            <div className="chart-tooltip">
-              <strong>{d.name ?? "Collection"}</strong>
-              <span>
-                Rs {format(Number(node.data.x))} · {format(Number(node.data.y))} sold
-              </span>
-            </div>
+            <path
+              key={s.name}
+              d={d}
+              fill={s.color}
+              className={`pie-slice ${pulled ? "out" : ""} ${can ? "can" : ""}`}
+              style={{
+                transform: `translate(${(Math.sin(s.mid) * shift).toFixed(2)}px, ${(-Math.cos(s.mid) * shift).toFixed(2)}px)`,
+              }}
+              tabIndex={can ? 0 : undefined}
+              role={can ? "button" : undefined}
+              aria-label={
+                can
+                  ? `${s.name}: ${Math.round(s.share * 100)}% of pieces sold. Open details.`
+                  : `${s.name}: ${Math.round(s.share * 100)}%`
+              }
+              onClick={can ? () => onPick?.(s.name) : undefined}
+              onKeyDown={
+                can
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onPick?.(s.name);
+                      }
+                    }
+                  : undefined
+              }
+            >
+              <title>{`${s.name}: ${Math.round(s.share * 100)}%`}</title>
+            </path>
           );
-        }}
-      />
+        })}
+      </svg>
     </div>
   );
 }
