@@ -18,9 +18,11 @@ import {
   Coins,
   Bell,
   Ellipsis,
+  ChevronLeft,
+  ChevronRight,
+  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "./brand";
 import { ReportChip } from "./report-gate";
@@ -337,6 +339,20 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
           <aside className="sidebar glass-strong">
             <div className="brand">
               <BrandMark size="md" />
+              <button
+                type="button"
+                className="brand-toggle"
+                aria-pressed={slim}
+                aria-label={slim ? "Open sidebar" : "Close sidebar"}
+                title={slim ? "Open sidebar" : "Close sidebar"}
+                onClick={toggleSlim}
+              >
+                {slim ? (
+                  <ChevronRight size={15} strokeWidth={1.75} />
+                ) : (
+                  <ChevronLeft size={15} strokeWidth={1.75} />
+                )}
+              </button>
             </div>
             <nav className="nav-list" aria-label="Main navigation">
               {groupsOf(owner.view, nav).map((g) => (
@@ -367,21 +383,6 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
               ))}
             </nav>
             <div className="sidebar-bottom">
-              <button
-                type="button"
-                className="slim-toggle"
-                aria-pressed={slim}
-                aria-label={slim ? "Show names" : "Icons only"}
-                title={slim ? "Show names" : "Icons only"}
-                onClick={toggleSlim}
-              >
-                {slim ? (
-                  <PanelLeftOpen size={17} strokeWidth={1.5} />
-                ) : (
-                  <PanelLeftClose size={17} strokeWidth={1.5} />
-                )}
-                <span>Icons only</span>
-              </button>
               <Link to="/settings" search={{}} className="nav-link" onPointerEnter={prefetch}>
                 <Settings size={17} strokeWidth={1.5} aria-hidden="true" />
                 {owner.view === "business" ? "Your rules" : "Settings"}
