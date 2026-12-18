@@ -1,7 +1,8 @@
 // Basit's screens built on Rasheed's E-Commerce Sale Report (src/data/report.ts is the only data source).
 // Layers: tile or card -> side panel (ReportDetails) -> one day / one channel / one collection.
-import type { CSSProperties, ReactNode } from "react";
-import { ArrowUpRight, TrendingUp, TrendingDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { ArrowUpRight, TrendingUp, TrendingDown, X } from "lucide-react";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -37,8 +38,15 @@ import { Card } from "./visuals";
 import { Donut, DotStrip, Sparkline } from "./graphics";
 import { PanelFrame } from "./panel-frame";
 import { DefaultTrend } from "./window-trend";
-import { SalesCalendar, TargetBullet, PriceScatter, type BulletRow } from "./charts";
+import {
+  SalesCalendar,
+  TargetBullet,
+  PriceScatter,
+  CollectionPie,
+  type BulletRow,
+} from "./charts";
 import { ecomSettings } from "@/data/api";
+import { Tip } from "./tip";
 
 const n = (v: number | null | undefined) =>
   v == null ? "–" : Math.round(v).toLocaleString("en-PK");
@@ -94,14 +102,24 @@ export function Mini({
       <div className={`editorial ${dead ? "" : (tone ?? "")}`}>{dead ? "–" : value}</div>
       {dead ? <NotLivePill source={source} /> : null}
       {!dead && delta != null && (
-        <span
-          className={`mini-delta ${delta > 0 ? "up" : delta < 0 ? "down" : ""}`}
-          title={deltaNote ? `${deltaNote}` : undefined}
+        <Tip
+          size="small"
+          align="left"
+          label={
+            <>
+              <strong>
+                {delta > 0 ? "Up" : delta < 0 ? "Down" : "No change"} {Math.abs(Math.round(delta))}%
+              </strong>
+              {deltaNote ? <span>{deltaNote}</span> : null}
+            </>
+          }
         >
-          {delta > 0 ? <TrendingUp size={12} /> : delta < 0 ? <TrendingDown size={12} /> : "–"}
-          {Math.abs(Math.round(delta))}%
-          {deltaNote ? <span className="mini-delta-note">{deltaNote}</span> : null}
-        </span>
+          <span className={`mini-delta ${delta > 0 ? "up" : delta < 0 ? "down" : ""}`}>
+            {delta > 0 ? <TrendingUp size={12} /> : delta < 0 ? <TrendingDown size={12} /> : "–"}
+            {Math.abs(Math.round(delta))}%
+            {deltaNote ? <span className="mini-delta-note">{deltaNote}</span> : null}
+          </span>
+        </Tip>
       )}
       {!dead && visual}
     </div>
@@ -239,7 +257,8 @@ function SalesLine({
           <Tooltip
             content={<SalesTip />}
             cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
-            wrapperStyle={{ outline: "none" }}
+            allowEscapeViewBox={{ x: false, y: false }}
+            wrapperStyle={{ outline: "none", maxWidth: 210, pointerEvents: "none", zIndex: 4 }}
           />
           <Area
             type="monotone"
@@ -402,29 +421,46 @@ function ChannelFlow({ onPick }: { onPick: (platform: string) => void }) {
     return row;
   });
   const total = c.value ?? 0;
+  // A click on the chart opens the channel band that sits under the pointer.
+  // The plot runs from 6px at the top to 30px above the bottom (the day labels sit there).
+  const openBand = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const plotTop = 6;
+    const plotH = Math.max(1, rect.height - plotTop - 30);
+    const fx = Math.min(1, Math.max(0, (e.clientX - rect.left - 2) / Math.max(1, rect.width - 4)));
+    const fy = Math.min(1, Math.max(0, (e.clientY - rect.top - plotTop) / plotH));
+    const i = Math.round(fx * (data.length - 1));
+    const at = data[i];
+    if (!at) return;
+    const vals = keys.map((k) => Number(at[k] ?? 0));
+    const sum = vals.reduce((a, b) => a + b, 0);
+    if (!sum) return;
+    const y = sum * (1 - fy); // in money, counted from the bottom of the stack
+    let acc = 0;
+    let pick = keys[keys.length - 1];
+    for (let k = 0; k < keys.length; k++) {
+      acc += vals[k] ?? 0;
+      if (y <= acc) {
+        pick = keys[k];
+        break;
+      }
+    }
+    const row = c.rows.find((p) => channelName(p.platform) === pick);
+    if (row) onPick(row.platform);
+  };
   return (
     <div className="channel-flow">
       <div
-        className="channel-flow-chart"
+        className="channel-flow-chart clickable"
         role="img"
+        data-zoom=""
+        onClick={openBand}
         aria-label={`Sales by channel, ${dayLabel(r.daily[0]?.date ?? r.reportDate)} to ${dayLabel(
           r.daily[r.daily.length - 1]?.date ?? r.reportDate,
-        )}: ${c.rows.map((p) => `${channelName(p.platform)} ${money(p.value)}`).join(", ")}`}
+        )}: ${c.rows.map((p) => `${channelName(p.platform)} ${money(p.value)}`).join(", ")}. Tap a band to open that channel.`}
       >
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 6, right: 2, bottom: 0, left: 2 }}>
-            <defs>
-              {keys.map((k) => (
-                <linearGradient key={k} id={`flow-${k}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={CHANNEL_COLORS[k] ?? "var(--plum)"} stopOpacity={0.85} />
-                  <stop
-                    offset="100%"
-                    stopColor={CHANNEL_COLORS[k] ?? "var(--plum)"}
-                    stopOpacity={0.35}
-                  />
-                </linearGradient>
-              ))}
-            </defs>
             <XAxis
               dataKey="date"
               axisLine={false}
@@ -437,11 +473,12 @@ function ChannelFlow({ onPick }: { onPick: (platform: string) => void }) {
             <YAxis hide />
             <Tooltip
               cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
-              wrapperStyle={{ outline: "none" }}
+              allowEscapeViewBox={{ x: false, y: false }}
+              wrapperStyle={{ outline: "none", maxWidth: 236, pointerEvents: "none", zIndex: 4 }}
               content={({ active, payload, label }) => {
                 if (!active || !payload?.length) return null;
                 return (
-                  <div className="chart-tooltip">
+                  <div className="chart-tooltip rich">
                     <strong>{dayLabel(String(label))}</strong>
                     {payload.map((row) => (
                       <span key={String(row.dataKey)}>
@@ -463,8 +500,9 @@ function ChannelFlow({ onPick }: { onPick: (platform: string) => void }) {
                 dataKey={k}
                 stackId="channels"
                 stroke={CHANNEL_COLORS[k] ?? "var(--plum)"}
-                strokeWidth={1.2}
-                fill={`url(#flow-${k})`}
+                strokeWidth={1.6}
+                fill={CHANNEL_COLORS[k] ?? "var(--plum)"}
+                fillOpacity={0.24}
                 animationDuration={700}
                 animationEasing="ease-out"
               />
@@ -492,6 +530,7 @@ function ChannelFlow({ onPick }: { onPick: (platform: string) => void }) {
           );
         })}
       </ul>
+      <p className="channel-hint">Tap a band or a name to open that channel.</p>
     </div>
   );
 }
@@ -589,7 +628,7 @@ export function ReportSales() {
   ];
 
   return (
-    <>
+    <div className="sales-stack">
       <div className="section-metrics">
         <Mini
           title={`${monthOf(r.reportDate)} sales, Rs`}
@@ -618,14 +657,14 @@ export function ReportSales() {
       <Card
         title="Every day"
         tone="rose"
-        meta="Rs lakh · suits underneath"
+        meta="Rs lakh · tap a day"
         onClick={() => open("r-days")}
       >
-        <SalesLine r={r} onPick={(d) => open("r-days", d)} />
+        <SalesLine r={r} onPick={(d) => open("r-days", d)} height={152} />
         <Sparkline
           points={r.daily.map((d) => ({ day: d.date, value: d.suits }))}
           color="var(--emerald)"
-          height={48}
+          height={42}
           format={(v) => `${Math.round(v)} suits`}
           onPick={(i) => open("r-days", r.daily[i]?.date)}
         />
@@ -634,20 +673,22 @@ export function ReportSales() {
         <Card
           title="Month at a glance"
           tone="rose"
-          meta={`${r.daily.length} days · darker is more`}
-          onClick={() => open("r-days")}
+          meta="tap a day"
+          onClick={() => open("r-calendar")}
         >
-          <SalesCalendar days={r.daily.map((d) => ({ date: d.date, value: d.value }))} />
-          <p className="chart-note">One square per day. The last row is the latest week.</p>
+          <SalesCalendar
+            days={r.daily.map((d) => ({ date: d.date, value: d.value }))}
+            onPick={(d) => open("r-days", d)}
+          />
         </Card>
-        <Card title="Targets" tone="indigo" meta="bar is now · line is the goal">
+        <Card title="Targets" tone="indigo" meta="now vs goal">
           {bullets.map((row) => (
             <TargetBullet key={row.id} row={row} />
           ))}
-          <p className="chart-note">The line on sales is the forecast. Ad cost target is {adTarget}%.</p>
+          <p className="chart-note">Line on sales is the forecast · ad cost target {adTarget}%.</p>
         </Card>
       </div>
-      <Card title="What sold" tone="saffron" meta="share of suits · yesterday vs the month">
+      <Card title="What sold" tone="saffron" meta="yesterday vs month">
         <div className="mix-list">
           {mix.map((m) => (
             <div className="mix-row" key={m.type}>
@@ -675,8 +716,8 @@ export function ReportSales() {
         <Card title="Sold on sale" tone="rose" meta="month vs yesterday">
           <div className="donut-pair">
             <Donut
-              size={110}
-              stroke={14}
+              size={96}
+              stroke={12}
               center={`${Math.round((r.mixSplit.month.onSale / (r.mixSplit.month.onSale + r.mixSplit.month.fullPrice)) * 100)}%`}
               sub="month"
               parts={[
@@ -689,8 +730,8 @@ export function ReportSales() {
               ]}
             />
             <Donut
-              size={110}
-              stroke={14}
+              size={96}
+              stroke={12}
               center={`${y.onSalePct}%`}
               sub="yesterday"
               parts={[
@@ -711,35 +752,35 @@ export function ReportSales() {
               what="Sales and returns from the G-Tech shops appear here once G-Tech is connected."
             />
           ) : (
-            <>
-              <p className="editorial yday-big">{money(ads.gtechReturn)}</p>
-              <small className="bad">
-                {ads.returnPct.toFixed(1)}% of {money(ads.gtechSale)} sold
-              </small>
-              <div className="return-donut">
-                <Donut
-                  size={96}
-                  stroke={13}
-                  center={`${Math.round(ads.returnPct)}%`}
-                  sub="back"
-                  parts={[
-                    { value: ads.gtechReturn, color: "var(--bad-ink)", label: "Returned" },
-                    {
-                      value: Math.max(0, ads.gtechSale - ads.gtechReturn),
-                      color: "var(--section)",
-                      label: "Kept",
-                    },
-                  ]}
-                />
+            <div className="return-row">
+              <div>
+                <p className="editorial yday-big">{money(ads.gtechReturn)}</p>
+                <small className="bad">
+                  {ads.returnPct.toFixed(1)}% of {money(ads.gtechSale)} sold
+                </small>
               </div>
-            </>
+              <Donut
+                size={88}
+                stroke={12}
+                center={`${Math.round(ads.returnPct)}%`}
+                sub="back"
+                parts={[
+                  { value: ads.gtechReturn, color: "var(--bad-ink)", label: "Returned" },
+                  {
+                    value: Math.max(0, ads.gtechSale - ads.gtechReturn),
+                    color: "var(--section)",
+                    label: "Kept",
+                  },
+                ]}
+              />
+            </div>
           )}
         </Card>
       </div>
       <Card
         title="Channels"
         tone="emerald"
-        meta={`${n(ch.orders)} orders · ${money(ch.value, true)} · tap for every day`}
+        meta={`${n(ch.orders)} orders · ${money(ch.value)}`}
       >
         <div className="channel-cards">
           {ch.rows.map((p) => (
@@ -760,7 +801,7 @@ export function ReportSales() {
           ))}
         </div>
       </Card>
-    </>
+    </div>
   );
 }
 function MiniBars({ values }: { values: number[] }) {
@@ -848,8 +889,143 @@ const COL_COLORS = [
   "#e8799f",
 ];
 
-/** The collections as one donut: each slice is that collection's share of the pieces sold. */
+/** The cut-pie details for one collection: the slice slides out of the pie while the numbers show. */
+function PieModal({
+  c,
+  share,
+  color,
+  total,
+  parts,
+  onClose,
+}: {
+  c: ReturnType<typeof collectionsView>[number];
+  share: number;
+  color: string;
+  total: number;
+  parts: { name: string; sold: number; color: string }[];
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pull, setPull] = useState<string | null>(null);
+  // the slice slides out a moment after the pie appears, so the cut is seen
+  useEffect(() => {
+    const t = window.setTimeout(() => setPull(c.name), 70);
+    return () => window.clearTimeout(t);
+  }, [c.name]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    ref.current?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const top = [...c.designs]
+    .filter((d) => d.added > 0)
+    .sort((a, b) => b.sold - a.sold)
+    .slice(0, 3);
+  return (
+    <>
+      <button
+        type="button"
+        className="pie-scrim link-btn"
+        aria-label="Close details"
+        onClick={onClose}
+      />
+      <div
+        className="pie-modal glass-strong"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pie-modal-title"
+        tabIndex={-1}
+        ref={ref}
+      >
+        <header className="pie-modal-head">
+          <span className="pie-modal-dot" style={{ background: color }} />
+          <h3 id="pie-modal-title">{c.name}</h3>
+          <button
+            type="button"
+            className="link-btn pie-close"
+            onClick={onClose}
+            aria-label={`Close ${c.name}`}
+          >
+            <X size={16} />
+          </button>
+        </header>
+        <div className="pie-modal-body">
+          <div className="pie-modal-pie">
+            <CollectionPie parts={parts} total={total} active={pull} size={220} />
+          </div>
+          <div className="pie-detail">
+            <p className="pie-share">
+              <strong>{share.toFixed(1)}%</strong>
+              <span>of all pieces sold</span>
+            </p>
+            <div className="pie-metrics">
+              <div>
+                <small>Sold</small>
+                <strong>{n(c.sold)}</strong>
+                <em>of {n(c.added)}</em>
+              </div>
+              <div>
+                <small>Sales</small>
+                <strong>{money(c.value)}</strong>
+              </div>
+              <div>
+                <small>Yesterday</small>
+                <strong>{c.yesterday}</strong>
+              </div>
+              <div>
+                <small>Price</small>
+                <strong>Rs {n(c.price)}</strong>
+              </div>
+              <div>
+                <small>Launched</small>
+                <strong>{launchedLabel(c.launched)}</strong>
+              </div>
+              <div>
+                <small>Left in stock</small>
+                <strong>{n(c.available)}</strong>
+              </div>
+            </div>
+            <div
+              className="pie-soldbar"
+              role="img"
+              aria-label={`${c.soldPct}% of this collection is sold`}
+            >
+              <span style={{ width: `${Math.min(100, c.soldPct)}%` }} />
+            </div>
+            <small className="pie-sold-note">
+              {c.soldPct}% sold{c.slow ? " · slow" : ""}
+            </small>
+            {top.length > 0 && (
+              <>
+                <h4 className="panel-h">Top designs</h4>
+                <ul className="pie-top">
+                  {top.map((d) => (
+                    <li key={d.code}>
+                      <span>{d.code}</span>
+                      <strong>{n(d.sold)} sold</strong>
+                      <small>
+                        {d.added
+                          ? `${Math.round((d.sold / d.added) * 100)}% of ${n(d.added)}`
+                          : "not live"}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The collections as one pie: each slice is that collection's share of the pieces sold. A slice opens the cut-pie modal. */
 function CollectionShare({ cols }: { cols: ReturnType<typeof collectionsView> }) {
+  const [openName, setOpenName] = useState<string | null>(null);
   const total = cols.reduce((s, c) => s + c.sold, 0);
   if (!total) return null;
   const named = cols.slice(0, COL_COLORS.length).map((c, i) => ({
@@ -859,32 +1035,52 @@ function CollectionShare({ cols }: { cols: ReturnType<typeof collectionsView> })
   }));
   const rest = cols.slice(COL_COLORS.length).reduce((s, c) => s + c.sold, 0);
   const parts = rest > 0 ? [...named, { name: "Other", sold: rest, color: "rgba(35,31,32,.3)" }] : named;
+  const openCol = openName ? cols.find((c) => c.name === openName) : undefined;
+  const openPart = openName ? parts.find((p) => p.name === openName) : undefined;
   return (
-    <Card
-      title="Share of collections"
-      tone="saffron"
-      meta={`${cols.length} collections · pieces sold`}
-    >
-      <div className="col-share">
-        <Donut
-          size={168}
-          stroke={20}
-          center={n(total)}
-          sub="suits sold"
-          parts={parts.map((p) => ({ value: p.sold, color: p.color, label: p.name }))}
+    <>
+      <Card
+        title="Share of collections"
+        tone="saffron"
+        meta={`${cols.length} collections · tap a slice`}
+      >
+        <div className="col-share">
+          <CollectionPie parts={parts} total={total} onPick={(name) => setOpenName(name)} />
+          <ul className="col-legend">
+            {parts.map((p) => (
+              <li key={p.name}>
+                <button
+                  type="button"
+                  className="col-legend-btn link-btn"
+                  disabled={p.name === "Other"}
+                  onClick={() => p.name !== "Other" && setOpenName(p.name)}
+                  aria-label={
+                    p.name === "Other"
+                      ? `Other: ${Math.round((p.sold / total) * 100)}%`
+                      : `${p.name}: ${Math.round((p.sold / total) * 100)}% of pieces sold. Open details.`
+                  }
+                >
+                  <i style={{ background: p.color }} />
+                  <span>{p.name}</span>
+                  <strong>{Math.round((p.sold / total) * 100)}%</strong>
+                  <small>{n(p.sold)} sold</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Card>
+      {openCol && openPart && (
+        <PieModal
+          c={openCol}
+          share={(openCol.sold / total) * 100}
+          color={openPart.color}
+          total={total}
+          parts={parts}
+          onClose={() => setOpenName(null)}
         />
-        <ul className="col-legend">
-          {parts.map((p) => (
-            <li key={p.name}>
-              <i style={{ background: p.color }} />
-              <span>{p.name}</span>
-              <strong>{Math.round((p.sold / total) * 100)}%</strong>
-              <small>{n(p.sold)} sold</small>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Card>
+      )}
+    </>
   );
 }
 
@@ -918,52 +1114,64 @@ export function ReportCollections() {
       <Card
         title="Price against sold"
         tone="saffron"
-        meta="one dot per collection · tap to open"
+        meta="joined low to high price · tap a point"
       >
         <PriceScatter
           rows={cols.map((c) => ({ name: c.name, price: c.price, sold: c.sold }))}
           onPick={(name) => open("r-collections", name)}
         />
-        <p className="chart-note">Right of centre is dearer, higher up is moving faster.</p>
+        <p className="chart-note">
+          Points run from the lowest price to the highest. Higher up is moving faster.
+        </p>
       </Card>
-      <div className="col-grid">
-        {cols.map((c) => (
-          <button
-            type="button"
-            key={c.name}
-            className="col-card glass-card saffron interactive-card"
-            data-zoom=""
-            onClick={() => open("r-collections", c.name)}
-          >
-            <Donut
-              size={84}
-              stroke={11}
-              center={`${c.soldPct}%`}
-              parts={[
-                { value: c.sold, color: "var(--section)", label: "Sold" },
-                {
-                  value: Math.max(0, c.added - c.sold),
-                  color: "rgba(35,31,32,.12)",
-                  label: "Left",
-                },
-              ]}
-            />
-            <span className="col-text">
-              <strong>{c.name}</strong>
-              <small>
-                {n(c.sold)} of {n(c.added)} sold
-              </small>
-              <small>
-                Rs {n(c.price)} · {launchedLabel(c.launched)}
-              </small>
-              <span className="flag-chips">
-                {c.yesterday > 0 && <em className="good-chip">+{c.yesterday} yesterday</em>}
-                {c.slow && <em className="warn-chip">slow</em>}
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
+      <Card title="All collections" tone="saffron" meta="tap a row to open">
+        <div className="col-table-wrap">
+          <table className="report-table col-table">
+            <thead>
+              <tr>
+                <th>Collection</th>
+                <th>Price</th>
+                <th>Sold</th>
+                <th>Sold %</th>
+                <th>Yesterday</th>
+                <th>Left</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cols.map((c) => (
+                <tr
+                  key={c.name}
+                  tabIndex={0}
+                  data-inner=""
+                  onClick={() => open("r-collections", c.name)}
+                  onKeyDown={(e) => e.key === "Enter" && open("r-collections", c.name)}
+                >
+                  <td>
+                    <strong className="col-name">{c.name}</strong>
+                    <span className="flag-chips">
+                      {c.yesterday > 0 && <em className="good-chip">+{c.yesterday} yday</em>}
+                      {c.slow && <em className="warn-chip">slow</em>}
+                    </span>
+                    <small className="col-since">since {launchedLabel(c.launched)}</small>
+                  </td>
+                  <td>Rs {n(c.price)}</td>
+                  <td>
+                    {n(c.sold)} of {n(c.added)}
+                  </td>
+                  <td>
+                    <span className="col-pct">
+                      <i style={{ width: `${Math.min(100, Math.max(0, c.soldPct))}%` }} />
+                      {c.soldPct}%
+                    </span>
+                  </td>
+                  <td>{c.yesterday ? `+${n(c.yesterday)}` : "–"}</td>
+                  <td>{n(c.available)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
       <Card
         title="Printed lawn"
         tone="saffron"
@@ -1064,7 +1272,7 @@ export function ReportStock() {
       <Card
         title="Live on the website"
         tone="plum"
-        meta="pieces in stock · the dot is what is live"
+        meta="pieces in stock · tap a category"
       >
         {!s.categories.length && (
           <NotLiveBlock
@@ -1072,17 +1280,38 @@ export function ReportStock() {
             what="Stock by category follows Rasheed's own category list, which is not in Shopify yet."
           />
         )}
-        {s.categories.map((c) => (
-          <div className="stock-row cat" key={c.category}>
-            <span>{c.category.toLowerCase()}</span>
-            <div className="bar-list-track">
-              <span style={{ width: `${(c.qty / maxCat) * 100}%` }} />
-              <i className="live-dot" style={{ left: `${(c.liveOnWebsite / maxCat) * 100}%` }} />
-            </div>
-            <strong>{n(c.qty)}</strong>
-            <em>{n(c.liveOnWebsite)} live</em>
-          </div>
-        ))}
+        {s.categories.length > 0 && (
+          <p className="live-key">
+            <span>
+              <i className="live-gradient" /> live on the website
+            </span>
+            <span>
+              <i className="live-pale" /> in stock, not live yet
+            </span>
+          </p>
+        )}
+        {s.categories.map((c) => {
+          const livePct = c.qty ? Math.min(100, (c.liveOnWebsite / c.qty) * 100) : 0;
+          return (
+            <button
+              type="button"
+              className="stock-row cat live-row"
+              key={c.category}
+              data-zoom=""
+              onClick={() => open("r-stock", c.category)}
+              aria-label={`${c.category}: ${n(c.qty)} pieces in stock, ${n(c.liveOnWebsite)} live on the website. Open this category.`}
+            >
+              <span>{c.category.toLowerCase()}</span>
+              <div className="bar-list-track live-track">
+                <span className="live-stock" style={{ width: `${(c.qty / maxCat) * 100}%` }}>
+                  <i style={{ width: `${livePct}%` }} />
+                </span>
+              </div>
+              <strong>{n(c.qty)}</strong>
+              <em>{n(c.liveOnWebsite)} live</em>
+            </button>
+          );
+        })}
       </Card>
       <Card
         title="Where the stock sits"
@@ -1115,6 +1344,45 @@ function LocationRows() {
         {s.totals.diff != null && <em className="bad">{signed(s.totals.diff)}</em>}
       </div>
     </div>
+  );
+}
+
+function CategoryBody({
+  c,
+  onAll,
+}: {
+  c: ReportData["stockByCategory"][number];
+  onAll: () => void;
+}) {
+  const livePct = c.qty ? Math.min(100, (c.liveOnWebsite / c.qty) * 100) : 0;
+  const notLive = Math.max(0, c.qty - c.liveOnWebsite);
+  return (
+    <>
+      <div className="section-metrics">
+        <Mini title="Pieces" value={n(c.qty)} />
+        <Mini title="Live on website" value={n(c.liveOnWebsite)} />
+        <Mini title="Not live yet" value={n(notLive)} tone={notLive > 0 ? "bad" : undefined} />
+      </div>
+      <div
+        className="cat-live"
+        role="img"
+        aria-label={`${Math.round(livePct)}% of this category is live on the website`}
+      >
+        <span className="live-stock">
+          <i style={{ width: `${livePct}%` }} />
+        </span>
+        <small>{Math.round(livePct)}% live on the website</small>
+      </div>
+      <div className="section-metrics">
+        <Mini title="SKUs" value={n(c.skus)} />
+        <Mini title="Retail value" value={money(c.retail)} />
+        <Mini title="After discount" value={money(c.afterDiscount)} />
+      </div>
+      <p className="panel-note">Pieces in stock, and how many of them show as live in Shopify.</p>
+      <button type="button" className="link-btn" onClick={onAll}>
+        All categories →
+      </button>
+    </>
   );
 }
 
@@ -1411,6 +1679,7 @@ function CollectionsList({ r, onPick }: { r: ReportData; onPick: (name: string) 
 
 const CRUMBS: Record<string, string> = {
   "r-target": "Month target",
+  "r-calendar": "Month at a glance",
   "r-days": "Days",
   "r-channels": "Channels",
   "r-collections": "Collections",
@@ -1460,6 +1729,20 @@ export function ReportDetails() {
         <DaysTable r={r} onPick={(d) => open("r-days", d)} />
       </>
     );
+  } else if (panel === "r-calendar") {
+    tone = "rose";
+    title = `${monthOf(r.reportDate)} at a glance`;
+    body = (
+      <>
+        <SalesCalendar
+          weeks
+          days={r.daily.map((d) => ({ date: d.date, value: d.value }))}
+          onPick={(d) => open("r-days", d)}
+        />
+        <h3 className="panel-h">Every day</h3>
+        <DaysTable r={r} onPick={(d) => open("r-days", d)} />
+      </>
+    );
   } else if (panel === "r-channels") {
     tone = "emerald";
     title = row ?? "Channels";
@@ -1480,8 +1763,11 @@ export function ReportDetails() {
     );
   } else if (panel === "r-stock") {
     tone = "plum";
-    title = "Stock, GTech and website";
-    body = (
+    const cat = row ? r.stockByCategory.find((c) => c.category === row) : undefined;
+    title = cat ? cat.category.charAt(0).toUpperCase() + cat.category.slice(1) : "Stock, GTech and website";
+    body = cat ? (
+      <CategoryBody c={cat} onAll={() => open("r-stock")} />
+    ) : (
       <>
         <LocationRows />
         <h3 className="panel-h">By category</h3>
