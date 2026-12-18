@@ -256,7 +256,31 @@ button {
   padding: 28px 14px 18px;
 }
 .brand {
-  padding: 0 13px 27px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 27px 13px;
+}
+.brand-toggle {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.brand-toggle:hover,
+.brand-toggle:focus-visible {
+  background: var(--glass);
+  color: var(--primary);
 }
 .nav-list {
   display: flex;
@@ -3795,31 +3819,54 @@ a.text-primary,
   opacity: 0.7;
   border-radius: 1px 1px 0 0;
 }
-.col-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+.col-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 -4px;
 }
-.col-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px;
-  text-align: left;
-  font: inherit;
-  color: var(--foreground);
-  min-height: 112px;
+.col-table {
+  min-width: 620px;
+  margin-top: 0;
 }
-.col-text {
-  display: flex;
+.col-table th,
+.col-table td {
+  white-space: nowrap;
+}
+.col-table td:first-child {
+  white-space: normal;
+  min-width: 132px;
+}
+.col-name {
+  display: block;
+  font-weight: 500;
+}
+.col-since {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-top: 2px;
+}
+.col-table .flag-chips {
+  display: inline-flex;
+  margin-top: 3px;
+  vertical-align: middle;
+}
+.col-pct {
+  display: inline-flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 54px;
 }
-.col-text small {
-  font-size: 12px;
-  color: var(--ink-soft);
+.col-pct i {
+  display: block;
+  width: 54px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--saffron);
+  position: relative;
 }
+
 .flag-chips {
   display: flex;
   flex-wrap: wrap;
@@ -3990,8 +4037,7 @@ a.text-primary,
 }
 @media (max-width: 760px) {
   .report-grid,
-  .two-up,
-  .col-grid {
+  .two-up {
     grid-template-columns: 1fr;
   }
   .pace-grid {
@@ -5510,14 +5556,16 @@ html[data-zoom-open] main {
     padding: 22px 8px 14px;
     align-items: stretch;
   }
-  .is-slim .brand,
+  .is-slim .brand {
+    justify-content: center;
+    padding: 0 0 27px;
+  }
+  .is-slim .brand .brand-mark,
   .is-slim .nav-group-label,
-  .is-slim .sidebar .owner > div,
-  .is-slim .slim-toggle span {
+  .is-slim .sidebar .owner > div {
     display: none;
   }
-  .is-slim .sidebar .nav-link,
-  .is-slim .slim-toggle {
+  .is-slim .sidebar .nav-link {
     justify-content: center;
     font-size: 0;
     gap: 0;
@@ -6051,5 +6099,744 @@ a:focus-visible,
   }
   .calendar-side {
     flex: 1 1 100%;
+  }
+}
+
+/* Round 9 · hover text: small elements stay short, big ones can say more.
+   A bubble never leaves the screen, and it opens on keyboard focus too (Tab). */
+.chart-tooltip {
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  max-width: min(210px, calc(100vw - 32px));
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.chart-tooltip strong {
+  font-size: 12px;
+}
+.chart-tooltip span {
+  margin-top: 2px;
+}
+.chart-tooltip.rich {
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 12px;
+  max-width: min(236px, calc(100vw - 32px));
+}
+.nivo-box .chart-tooltip {
+  max-width: min(210px, calc(100vw - 32px));
+}
+.tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 6px;
+  outline: none;
+}
+.tip:focus-visible {
+  box-shadow: 0 0 0 2px var(--section, var(--primary));
+}
+.tip-bubble {
+  position: absolute;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: min(200px, calc(100vw - 24px));
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.95);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 30px -10px rgba(35, 31, 32, 0.3);
+  color: var(--foreground);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease,
+    visibility 0.14s;
+  pointer-events: none;
+}
+.tip-bubble strong {
+  display: block;
+  font-weight: 600;
+  font-size: 12px;
+}
+.tip-bubble span {
+  display: block;
+  color: var(--ink-soft);
+}
+.tip-rich .tip-bubble {
+  max-width: min(230px, calc(100vw - 24px));
+  padding: 9px 12px;
+  font-size: 12px;
+  border-radius: 12px;
+}
+.tip-left .tip-bubble {
+  left: 0;
+  transform: translate(0, 4px);
+}
+.tip-right .tip-bubble {
+  left: auto;
+  right: 0;
+  transform: translate(0, 4px);
+}
+.tip:hover > .tip-bubble,
+.tip:focus-visible > .tip-bubble,
+.tip:focus-within > .tip-bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.tip-left:hover > .tip-bubble,
+.tip-left:focus-visible > .tip-bubble,
+.tip-left:focus-within > .tip-bubble,
+.tip-right:hover > .tip-bubble,
+.tip-right:focus-visible > .tip-bubble,
+.tip-right:focus-within > .tip-bubble {
+  transform: translate(0, 0);
+}
+
+/* Round 9 · the month glance is a real month grid (Monday to Sunday) */
+.tip-bottom .tip-bubble {
+  bottom: auto;
+  top: calc(100% + 6px);
+  transform: translate(-50%, -4px);
+}
+.tip-bottom:hover > .tip-bubble,
+.tip-bottom:focus-visible > .tip-bubble,
+.tip-bottom:focus-within > .tip-bubble {
+  transform: translate(-50%, 0);
+}
+.tip-bottom.tip-left .tip-bubble {
+  transform: translate(0, -4px);
+}
+.tip-bottom.tip-right .tip-bubble {
+  transform: translate(0, -4px);
+}
+.tip-bottom.tip-left:hover > .tip-bubble,
+.tip-bottom.tip-left:focus-visible > .tip-bubble,
+.tip-bottom.tip-left:focus-within > .tip-bubble,
+.tip-bottom.tip-right:hover > .tip-bubble,
+.tip-bottom.tip-right:focus-visible > .tip-bubble,
+.tip-bottom.tip-right:focus-within > .tip-bubble {
+  transform: translate(0, 0);
+}
+.cal-month {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 340px;
+}
+.calendar-side {
+  flex: 0 1 210px;
+  max-width: 220px;
+}
+@media (max-width: 760px) {
+  .cal-month,
+  .calendar-side {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+.cal-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.cal-top strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.cal-grid .tip {
+  display: block;
+  width: 100%;
+}
+.cal-wd {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--muted-foreground);
+  padding-bottom: 2px;
+}
+.cal-day {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+button.cal-day {
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+button.cal-day:hover {
+  transform: scale(1.05);
+  z-index: 2;
+}
+button.cal-day:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(194, 24, 91, 0.5);
+  z-index: 2;
+}
+.cal-cell {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.cal-cell small {
+  font-size: 9.5px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.cal-out {
+  background: rgba(35, 31, 32, 0.035);
+}
+.cal-cell.s0,
+.cal-key i.s0 {
+  background: rgba(194, 24, 91, 0.1);
+  color: var(--ink-soft);
+}
+.cal-cell.s1,
+.cal-key i.s1 {
+  background: rgba(194, 24, 91, 0.24);
+  color: var(--foreground);
+}
+.cal-cell.s2,
+.cal-key i.s2 {
+  background: rgba(194, 24, 91, 0.42);
+  color: #fff;
+}
+.cal-cell.s3,
+.cal-key i.s3 {
+  background: rgba(194, 24, 91, 0.66);
+  color: #fff;
+}
+.cal-cell.s4,
+.cal-key i.s4 {
+  background: var(--primary);
+  color: #fff;
+}
+.cal-key i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.cal-weeks {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.cal-weeks li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(35, 31, 32, 0.06);
+  color: var(--ink-soft);
+}
+.cal-weeks strong {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .cal-cell small {
+    display: none;
+  }
+  .cal-grid {
+    gap: 3px;
+  }
+}
+
+/* Round 9 · the sales tab: same cards, tighter and easier to scan */
+.sales-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.sales-stack .glass-card {
+  padding: 17px 18px;
+}
+.sales-stack .card-heading {
+  margin-bottom: 11px;
+}
+.sales-stack .section-metrics {
+  margin-bottom: 0;
+}
+.sales-stack .chart-note {
+  margin-top: 6px;
+}
+.sales-stack .donut-pair {
+  gap: 8px;
+}
+.return-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.return-row > div {
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .sales-stack .glass-card {
+    padding: 15px 14px;
+  }
+}
+
+/* Round 9 · where orders come from: flat colours, clickable bands, a short hint */
+.channel-flow-chart.clickable {
+  cursor: pointer;
+}
+.channel-hint {
+  margin: -6px 0 0;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+/* Round 9 · live on the website: a gradient bar instead of a dot, with a legend, and rows you can tap */
+.live-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+.live-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.live-key i {
+  display: inline-block;
+  width: 18px;
+  height: 8px;
+  border-radius: 99px;
+}
+.live-gradient {
+  background: linear-gradient(90deg, var(--emerald), var(--plum));
+}
+.live-pale {
+  background: rgba(35, 31, 32, 0.1);
+}
+.live-stock {
+  position: relative;
+  display: block;
+  height: 12px;
+  border-radius: 99px;
+  background: rgba(35, 31, 32, 0.1);
+  overflow: hidden;
+  transform-origin: left;
+  animation: pulse-grow-x 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.bar-list-track .live-stock {
+  height: 100%;
+  border-radius: 5px;
+  background: rgba(35, 31, 32, 0.1);
+}
+.live-stock > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: block;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--emerald), var(--plum));
+  animation: pulse-grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s backwards;
+}
+.live-row {
+  width: 100%;
+  margin: 3px 0;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.live-row:hover {
+  background: var(--section-tint, rgba(35, 31, 32, 0.04));
+}
+.live-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--section);
+}
+.stock-row.live-row em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  text-align: right;
+  color: var(--ink-soft);
+}
+.cat-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 16px;
+}
+.cat-live small {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+@media (max-width: 760px) {
+  .stock-row.live-row {
+    grid-template-columns: 1fr auto auto;
+    gap: 4px 10px;
+  }
+  .stock-row.live-row > span:first-child {
+    grid-column: 1 / -1;
+  }
+  .stock-row.live-row .bar-list-track {
+    grid-column: 1 / -1;
+    order: 2;
+  }
+  .stock-row.live-row strong {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .stock-row.live-row em {
+    grid-column: 3;
+    grid-row: 1;
+    display: block;
+  }
+}
+
+/* Round 9 · collections: a real pie, and the cut-pie details modal */
+.pie-wrap {
+  display: inline-block;
+  line-height: 0;
+}
+.pie-slice {
+  stroke: #fff;
+  stroke-width: 1.5;
+  transition:
+    transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    filter 0.2s ease;
+}
+.pie-slice.out {
+  filter: drop-shadow(0 6px 10px rgba(35, 31, 32, 0.25));
+}
+.pie-slice.can {
+  cursor: pointer;
+}
+.pie-slice.can:hover {
+  filter: brightness(1.07);
+}
+.pie-slice.can:focus-visible {
+  outline: none;
+  stroke: var(--foreground);
+  stroke-width: 2.5;
+}
+.col-legend li {
+  display: block;
+}
+.col-legend .col-legend-btn {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) 42px 76px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.col-legend .col-legend-btn:hover {
+  background: var(--section-tint);
+}
+.col-legend .col-legend-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--section);
+}
+.col-legend .col-legend-btn:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+.col-legend .col-legend-btn:disabled:hover {
+  background: none;
+}
+.col-legend .col-legend-btn i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.col-legend .col-legend-btn strong {
+  font-variant-numeric: tabular-nums;
+}
+.col-legend .col-legend-btn small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.pie-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgba(35, 31, 32, 0.4);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  cursor: pointer;
+  animation: pulse-fade-in 0.2s ease-out backwards;
+}
+.pie-modal {
+  position: fixed;
+  z-index: 81;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(720px, calc(100vw - 24px));
+  max-height: min(88vh, 720px);
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 24px;
+  outline: none;
+  animation: pie-pop 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes pie-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.pie-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.pie-modal-head h3 {
+  flex: 1;
+  min-width: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.pie-modal-dot {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.pie-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px;
+  border-radius: 10px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.pie-close:hover {
+  background: rgba(35, 31, 32, 0.06);
+}
+.pie-close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--section);
+}
+.pie-modal-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.pie-modal-pie {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  margin: 0 auto;
+}
+.pie-detail {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.pie-share {
+  margin: 0 0 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.pie-share strong {
+  font-family: var(--font-number, var(--font-sans));
+  font-size: 30px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.pie-share span {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.pie-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.pie-metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--section-tint);
+}
+.pie-metrics small {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--section-ink, var(--section));
+}
+.pie-metrics strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pie-metrics em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.pie-soldbar {
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(35, 31, 32, 0.08);
+  overflow: hidden;
+}
+.pie-soldbar span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--section);
+  transform-origin: left;
+  animation: pulse-grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s backwards;
+}
+.pie-sold-note {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.pie-top {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.pie-top li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(35, 31, 32, 0.07);
+}
+.pie-top small {
+  grid-column: 2;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+@media (max-width: 560px) {
+  .pie-modal {
+    padding: 16px 14px;
+    border-radius: 20px;
+  }
+  .pie-modal-body {
+    gap: 12px;
+  }
+  .pie-detail {
+    flex-basis: 100%;
+  }
+  .pie-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .col-legend .col-legend-btn {
+    grid-template-columns: 10px minmax(0, 1fr) 38px 66px;
+    gap: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pie-slice {
+    transition: none;
+  }
+  .pie-modal,
+  .pie-scrim {
+    animation: none;
+  }
+}
+/* Round 9 · collections table: on a phone the table scrolls sideways and the name stays on the left */
+@media (max-width: 760px) {
+  .col-table th:first-child,
+  .col-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--card);
+    box-shadow: 6px 0 10px -8px rgba(35, 31, 32, 0.22);
+  }
+  .col-table tbody tr[tabindex]:hover td:first-child {
+    background: var(--card);
   }
 }
