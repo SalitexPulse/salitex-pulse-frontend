@@ -56,9 +56,9 @@ export function useLayerActions() {
       });
     }, wait);
   };
-  const open = (panel: string, row?: string) => {
+  const open = (panel: string, row?: string, from?: string) => {
     prefetch();
-    update(row ? { panel, row } : { panel });
+    update({ panel, ...(row ? { row } : {}), ...(from ? { from } : {}) });
   };
   const close = () => update({}, ZOOM.close * 1000 + 40);
   return { open, update, close, prefetch };

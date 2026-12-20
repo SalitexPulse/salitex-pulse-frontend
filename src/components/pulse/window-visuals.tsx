@@ -1,8 +1,8 @@
 // Round 9 (C): the rest of the window kit. Every window is built from these (and from window-kit.tsx):
 // flat tinted tiles, gauges, rings, mini columns, heat strips, stacked bars, bubbles, alert cards.
 // Colours: ink, pink, green (plus amber for "watch"). No tables here: a table may only sit in <Records> at the very bottom.
-import type { ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, type LucideIcon } from "lucide-react";
 import type { FieldSource } from "@/lib/pulse/not-live";
 import { Donut } from "./graphics";
 import { ResetChip, useChartZoom } from "./chart-zoom";
@@ -459,14 +459,21 @@ export function Records({
   count?: number | undefined;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="records-fold">
-      <summary>
-        {title}
+    <div className={`records-fold ${open ? "is-open" : ""}`}>
+      <button
+        type="button"
+        className="records-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{title}</span>
         {count != null ? <b>{count}</b> : null}
-      </summary>
-      <div className="records-body">{children}</div>
-    </details>
+        <ChevronDown className="records-chev" size={16} aria-hidden="true" />
+      </button>
+      {open ? <div className="records-body">{children}</div> : null}
+    </div>
   );
 }
 

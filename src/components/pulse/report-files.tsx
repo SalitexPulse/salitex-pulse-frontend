@@ -9,6 +9,7 @@ import { getReport, reportQuery } from "@/data/report";
 import { money } from "@/data/queries";
 import { excel } from "@/lib/pulse/export";
 import { Sheet } from "./auth";
+import { PanelFrame } from "./panel-frame";
 import { DayBody } from "./report-ui";
 import { ScreenSkeleton } from "./skeleton";
 
@@ -30,14 +31,17 @@ const savedText = (iso: string) =>
     hour12: false,
   });
 
+/** The preview is a large window (almost full screen) that grows from the tapped report and shrinks back (PanelFrame size="large"). */
 export function ReportPreviewSheet({
   id,
   sample,
+  open,
   onClose,
   onExcel,
 }: {
   id: string;
   sample: boolean;
+  open: boolean;
   onClose: () => void;
   onExcel: () => void;
 }) {
@@ -45,10 +49,23 @@ export function ReportPreviewSheet({
     queryKey: ["report-preview", id],
     queryFn: () => api.reportPreview(id),
     staleTime: 60_000,
+    enabled: open,
   });
   const p = q.data;
   return (
-    <Sheet title={p?.name ?? "Report"} onClose={onClose}>
+    <PanelFrame
+      panel={open ? "report-preview" : undefined}
+      row={undefined}
+      title={p?.name ?? "Report"}
+      tone="rose"
+      root="Reports"
+      crumb="Preview"
+      subtitle={p ? `${p.day}${sample ? " · SAMPLE DATA" : ""}` : ""}
+      source={sample ? "SAMPLE DATA" : "REPORT"}
+      size="large"
+      onBack={onClose}
+      onClose={onClose}
+    >
       {q.isPending ? (
         <ScreenSkeleton today />
       ) : !p ? (
@@ -99,7 +116,7 @@ export function ReportPreviewSheet({
           </div>
         </div>
       )}
-    </Sheet>
+    </PanelFrame>
   );
 }
 
@@ -188,6 +205,8 @@ export function ReportActions({
         className="pulse-button"
         size="sm"
         disabled={off}
+        data-zoom=""
+        data-zoom-size="large"
         onClick={() => setOpen(true)}
         aria-label={`Preview ${name}`}
       >
@@ -203,14 +222,13 @@ export function ReportActions({
       >
         <Download /> Excel
       </Button>
-      {open && (
-        <ReportPreviewSheet
-          id={id}
-          sample={sample}
-          onClose={() => setOpen(false)}
-          onExcel={() => void save()}
-        />
-      )}
+      <ReportPreviewSheet
+        id={id}
+        sample={sample}
+        open={open}
+        onClose={() => setOpen(false)}
+        onExcel={() => void save()}
+      />
     </>
   );
 }

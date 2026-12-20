@@ -27,7 +27,7 @@ import { label, money, lowCover } from "@/data/queries";
 import { excel } from "@/lib/pulse/export";
 import { type Owner, designHistory } from "@/data/api";
 import { FEATURES } from "@/lib/pulse/features";
-import { usePulse, useLayers } from "./hooks";
+import { usePulse, useLayers, type Pulse } from "./hooks";
 import { BarList } from "./visuals";
 import { ReportsList } from "./screens";
 import { PanelFrame } from "./panel-frame";
@@ -47,13 +47,107 @@ import {
   Tile,
   TileRow,
 } from "./window-visuals";
-import { OrderFunnel } from "./charts";
+import { OrderFunnel, funnelSteps } from "./charts";
 import { DotStrip, Sparkline } from "./graphics";
 import { ReturnReasons } from "./return-reasons";
 import { fieldSource } from "@/lib/pulse/not-live";
 import { OwnerDetails } from "./owner-details";
 import { ReportDetails } from "./report-ui";
 /** Long record lists render 30 at a time: a window with hundreds of rows would stall the zoom. */
+/** The order journey steps a window can open; `status` = which order statuses have reached it. */
+const FUNNEL_STEP: Record<string, { label: string; status: string[] }> = {
+  placed: { label: "Placed", status: [] },
+  packed: { label: "Packed", status: ["packed", "dispatched", "delivered", "returned"] },
+  dispatched: { label: "Dispatched", status: ["dispatched", "delivered", "returned"] },
+  delivered: { label: "Delivered", status: ["delivered"] },
+  on_the_way: { label: "On the way", status: ["dispatched"] },
+  returned: { label: "Returned", status: ["returned"] },
+  not_packed: { label: "Not packed yet", status: ["placed"] },
+};
+
+/** One step of the order funnel: how many, what share of all orders, and the orders themselves (folded). */
+function FunnelStepBody({
+  step,
+  journey,
+  orders,
+  searchBox,
+}: {
+  step: string;
+  journey: Pulse["fulfilment"]["journey"];
+  orders: Pulse["orders"]["rows"];
+  searchBox: ReactNode;
+}) {
+  const meta = FUNNEL_STEP[step]!;
+  const count =
+    step === "placed" ? journey.orders : (journey.steps.find((s) => s.key === step)?.count ?? null);
+  const share =
+    count != null && journey.orders > 0 ? Math.round((count / journey.orders) * 1000) / 10 : null;
+  const rows = meta.status.length ? orders.filter((r) => meta.status.includes(r.status)) : orders;
+  return (
+    <>
+      <TileRow>
+        <Tile
+          icon={Package}
+          label="Orders"
+          tone="pink"
+          value={count == null ? null : count.toLocaleString("en-PK")}
+        />
+        <Tile
+          icon={Percent}
+          label="Of all orders"
+          tone="ink"
+          value={share == null ? null : `${share}%`}
+        />
+        <Tile
+          icon={Undo2}
+          label="Left behind"
+          tone="green"
+          value={count == null ? null : Math.max(0, journey.orders - count).toLocaleString("en-PK")}
+          sub="placed, not here"
+        />
+      </TileRow>
+      {count != null && (
+        <>
+          <h3 className="panel-h">Share of all orders</h3>
+          <StackBar
+            format={(v) => v.toLocaleString("en-PK")}
+            parts={[
+              { label: meta.label, value: count, color: COLOR.pink },
+              {
+                label: "Other orders",
+                value: Math.max(0, journey.orders - count),
+                color: "rgba(35,31,32,.12)",
+              },
+            ]}
+          />
+        </>
+      )}
+      <Records title="Latest orders in this step" count={rows.length}>
+        {searchBox}
+        {rows.length ? (
+          <More rows={rows}>
+            {(r) => (
+              <article className="record-card" key={r.id}>
+                <header>
+                  <strong>
+                    {r.orderNo} · {r.city}
+                  </strong>
+                  <span>{money(r.net)}</span>
+                </header>
+                <small>
+                  {label(r.channel)} · {label(r.status)} · {r.courier}
+                </small>
+              </article>
+            )}
+          </More>
+        ) : (
+          <p className="empty-message">No orders from this step in the latest list</p>
+        )}
+      </Records>
+    </>
+  );
+}
+
 function More<T>({ rows, children }: { rows: T[]; children: (row: T, i: number) => ReactNode }) {
   const [n, setN] = useState(30);
   return (
@@ -171,7 +265,9 @@ function BasitDetails({ owner }: { owner: Owner }) {
         : `${data.board.tiles.conversion.value}% conversion`;
   if (panel === "ads")
     title = data.ads.costPct == null ? "Ads & marketing" : `${data.ads.costPct}% ad cost`;
-  if (panel === "fulfilment")
+  const stepRow = panel === "fulfilment" && row != null && FUNNEL_STEP[row] != null;
+  if (stepRow) title = `${FUNNEL_STEP[row!]!.label} orders`;
+  else if (panel === "fulfilment")
     title =
       data.fulfilment.atRisk.count == null
         ? "Orders & delivery"
@@ -869,7 +965,15 @@ function BasitDetails({ owner }: { owner: Owner }) {
           )}
         </>
       )}
-      {panel === "fulfilment" && (
+      {panel === "fulfilment" && stepRow && (
+        <FunnelStepBody
+          step={row!}
+          journey={data.fulfilment.journey}
+          orders={data.orders.rows}
+          searchBox={searchBox}
+        />
+      )}
+      {panel === "fulfilment" && !stepRow && (
         <>
           <TileRow>
             <Tile
@@ -907,14 +1011,9 @@ function BasitDetails({ owner }: { owner: Owner }) {
           <h3 className="panel-h">Order journey</h3>
           <div className="win-chart">
             <OrderFunnel
-              steps={[
-                { id: "placed", label: "Placed", value: data.fulfilment.journey.orders },
-                ...data.fulfilment.journey.steps
-                  .filter(
-                    (s) => ["packed", "dispatched", "delivered"].includes(s.key) && s.count != null,
-                  )
-                  .map((s) => ({ id: s.key, label: s.label, value: s.count ?? 0 })),
-              ]}
+              inner
+              steps={funnelSteps(data.fulfilment.journey)}
+              onPick={(id) => open("fulfilment", id)}
             />
           </div>
           {data.fulfilment.journey.steps.some((s) => s.key === "returned" && s.count != null) && (

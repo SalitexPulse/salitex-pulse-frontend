@@ -375,6 +375,9 @@ export async function getMe(): Promise<Owner | null> {
     const owner = toOwner(data.user, data.via ?? "pin", data.signedAt ?? 0);
     saveOwner(owner);
     deviceList = mapDevices(data.devices);
+    // Round 10: the server knows this person has a passkey (set up before the hint existed, or in another browser):
+    // from now on this device opens with the Face ID prompt (if it has no key, the prompt fails and the PIN pad opens)
+    if (deviceList.length > 0) store.set(FACE_HINT, "1");
     return owner;
   } catch (e) {
     if (e instanceof ApiError && e.status === 0) {

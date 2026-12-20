@@ -17,7 +17,15 @@ import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { label, pulseQuery } from "@/data/queries";
 import { useLayerActions } from "./hooks";
-import { ZOOM, clearOrigin, lastInputWasKeyboard, takeGhost, takeOrigin } from "./zoom";
+import {
+  ZOOM,
+  clearOrigin,
+  lastInputWasKeyboard,
+  takeGhost,
+  takeNestedTap,
+  takeOrigin,
+  takeSnap,
+} from "./zoom";
 
 export function PanelFrame({
   panel,
@@ -29,6 +37,8 @@ export function PanelFrame({
   source,
   crumb,
   onBack,
+  size,
+  onClose,
   children,
 }: {
   panel: string | undefined;
@@ -40,9 +50,14 @@ export function PanelFrame({
   source?: string;
   crumb?: string;
   onBack: () => void;
+  /** "large" = almost the whole screen (24 px gap, 12 px on a phone), for previews */
+  size?: "large";
+  /** a window that is not driven by the address (a local preview) closes through this */
+  onClose?: () => void;
   children: ReactNode;
 }) {
-  const { close } = useLayerActions();
+  const { close: closeLayer } = useLayerActions();
+  const close = onClose ?? closeLayer;
   // only reads what Basit's screens already loaded (Ahmed's panels never fetch Basit's numbers)
   const { data: pulse } = useQuery({ ...pulseQuery, enabled: false });
   const dayText = pulse
@@ -91,6 +106,8 @@ export function PanelFrame({
           tone={tone}
           title={title}
           reduced={Boolean(reduced)}
+          layerKey={`${panel}|${row ?? ""}`}
+          large={size === "large"}
           onClose={close}
         >
           <div className="panel-toolbar" data-swipe-handle>
@@ -190,6 +207,8 @@ function ZoomWindow({
   tone,
   title,
   reduced,
+  layerKey,
+  large,
   onClose,
   children,
 }: {
@@ -197,12 +216,18 @@ function ZoomWindow({
   tone: string;
   title: string;
   reduced: boolean;
+  /** which layer of the window is showing; a change = a deeper layer grew from a tapped item, or Back shrank one onto it */
+  layerKey: string;
+  large: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   const glass = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const under = useRef<HTMLDivElement>(null);
+  const sub = useRef<HTMLDivElement>(null);
   const [present, safeToRemove] = usePresence();
   const origin = useRef(takeOrigin());
   const swiped = useRef(false);
@@ -322,6 +347,121 @@ function ZoomWindow({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Nested layers (Round 10 · 7h): a bar, point or row inside the window grows a new layer from its own shape; Back shrinks it onto that shape.
+  // The window below stays put: on the way in it is a picture of the parent under the growing glass, on the way out the parent is live
+  // underneath and a picture of the child shrinks away. Same ZOOM timings, same easing, the content fades in once.
+  const prevKey = useRef(layerKey);
+  const stack = useRef<{ key: string; rect: DOMRect; scroll: number }[]>([]);
+  useLayoutEffect(() => {
+    if (prevKey.current === layerKey) return;
+    const before = prevKey.current;
+    prevKey.current = layerKey;
+    const box = boxRef.current;
+    const sc = scroller.current;
+    const u = under.current;
+    const g = sub.current;
+    if (!box || !sc || !u || !g) return;
+    const tap = takeNestedTap();
+    const picture = takeSnap();
+    const frame = (host: HTMLDivElement, snap: { node: HTMLElement; scroll: number }) => {
+      const wrap = document.createElement("div");
+      wrap.className = "zoom-snap";
+      wrap.style.transform = `translateY(${-snap.scroll}px)`;
+      wrap.append(snap.node);
+      host.replaceChildren(wrap);
+    };
+    const clear = () => {
+      for (const a of sc.getAnimations()) a.cancel();
+      sc.style.opacity = "";
+      u.replaceChildren();
+      u.style.display = "none";
+      g.replaceChildren();
+      g.style.display = "none";
+      g.style.transform = "";
+    };
+    const ease = `cubic-bezier(${ZOOM.ease.join(",")})`;
+    const fadeIn = (delay: number) =>
+      sc.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: ms(ZOOM.open) * 0.4,
+        delay: Math.max(0, delay),
+        easing: "ease-out",
+        fill: "forwards",
+      });
+    // deeper: a nested tap just happened
+    if (tap) {
+      stack.current.push({ key: before, rect: tap.rect, scroll: picture?.scroll ?? 0 });
+      sc.scrollTop = 0;
+      if (reduced) {
+        fadeIn(0).finished.then(clear, clear);
+        return;
+      }
+      if (picture) {
+        frame(u, picture);
+        u.style.display = "block";
+      }
+      sc.style.opacity = "0";
+      const f = box.getBoundingClientRect();
+      let from = matrix(
+        tap.rect.left + tap.rect.width / 2 - (f.left + f.width / 2),
+        tap.rect.top + tap.rect.height / 2 - (f.top + f.height / 2),
+        tap.rect.width / f.width,
+        tap.rect.height / f.height,
+      );
+      let elapsed = 0;
+      const gh = takeGhost();
+      if (gh) {
+        elapsed = Math.min(ZOOM.open, (performance.now() - gh.start) / 1000);
+        const cs = getComputedStyle(gh.glass).transform;
+        from = cs === "none" ? REST : cs;
+        gh.glass.remove();
+        gh.dim.remove();
+      }
+      g.style.display = "block";
+      g.style.transform = from;
+      const left = Math.max(0, ZOOM.open - elapsed);
+      fadeIn(ms(ZOOM.open * 0.2 - elapsed));
+      if (left > 0.02)
+        g.animate([{ transform: from }, { transform: REST }], {
+          duration: ms(left),
+          easing: ease,
+          fill: "forwards",
+        }).finished.then(clear, clear);
+      else clear();
+      return;
+    }
+    // shallower: Back to the layer the stack remembers
+    const top = stack.current[stack.current.length - 1];
+    if (top && top.key === layerKey) {
+      stack.current.pop();
+      sc.scrollTop = top.scroll;
+      if (reduced || !picture) {
+        fadeIn(0).finished.then(clear, clear);
+        return;
+      }
+      frame(g, picture);
+      g.style.display = "block";
+      g.style.transform = REST;
+      const f = box.getBoundingClientRect();
+      const end = matrix(
+        top.rect.left + top.rect.width / 2 - (f.left + f.width / 2),
+        top.rect.top + top.rect.height / 2 - (f.top + f.height / 2),
+        top.rect.width / f.width,
+        top.rect.height / f.height,
+      );
+      g.animate(
+        [
+          { transform: REST, opacity: 1 },
+          { transform: end, opacity: 0.5 },
+        ],
+        { duration: ms(ZOOM.close), easing: ease, fill: "forwards" },
+      ).finished.then(clear, clear);
+      return;
+    }
+    // any other change (a different window entirely): no animation, the stack starts again
+    stack.current = [];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layerKey]);
 
   // close: the content cross-fades back while the glass shrinks onto the card, which was never hidden
   useEffect(() => {
@@ -469,14 +609,16 @@ function ZoomWindow({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`detail-panel zoom-window ${tone}`}
+        className={`detail-panel zoom-window ${large ? "zoom-large" : ""} ${tone}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
       >
         <div ref={glass} className="zoom-glass" aria-hidden="true" />
-        <div className="zoom-scroll">
+        <div ref={under} className="zoom-snapframe zoom-under" aria-hidden="true" />
+        <div ref={sub} className="zoom-snapframe zoom-sub" aria-hidden="true" />
+        <div ref={scroller} className="zoom-scroll">
           <div ref={content} className="zoom-content">
             <ReadyCtx.Provider value={readyCb}>{children}</ReadyCtx.Provider>
           </div>

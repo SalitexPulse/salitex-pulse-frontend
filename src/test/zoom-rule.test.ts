@@ -7,7 +7,7 @@ const FILES = ["visuals", "ads", "report-ui", "screens", "graphics", "window-tre
   (f) => `src/components/pulse/${f}.tsx`,
 );
 /** Native elements that are controls, not data: they stay instant. */
-const CONTROLS = ["Button", "button.link-btn", "button.inline-link"];
+const CONTROLS = ["Button", "button.link-btn", "button.inline-link", "button.records-toggle"];
 
 function opening(lines: string[], i: number) {
   let j = i;
@@ -24,6 +24,7 @@ describe("zoom rule", () => {
         if (!/\bonClick=/.test(line)) return;
         const tag = opening(lines, i);
         const name = /^\s*<([A-Za-z.]+)/.exec(tag)?.[1] ?? "";
+        if (/data-no-zoom/.test(tag)) return; // a control: stays instant
         // components decide for themselves (Card sets data-zoom; Button is a control)
         if (/^[A-Z]/.test(name)) return;
         if (CONTROLS.some((c) => c.startsWith("button.") && tag.includes(c.split(".")[1]!))) return;

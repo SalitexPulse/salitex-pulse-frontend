@@ -27,12 +27,16 @@ const WAITING: Record<string, string> = {
 };
 
 export function DefaultTrend({
-  panel,
-  row,
+  panel: panelIn,
+  row: rowIn,
 }: {
   panel: string | undefined;
   row: string | undefined;
 }) {
+  // the "Placed" step of the order funnel is the orders-a-day line; the other steps have no daily history yet
+  const placed = panelIn === "fulfilment" && rowIn === "placed";
+  const panel = placed ? "orders" : panelIn;
+  const row = placed ? undefined : rowIn;
   const { data: r } = useQuery(reportQuery);
   const { open } = useLayerActions();
   if (!panel || !r || panel === "reports" || panel === "alerts") return null;
@@ -46,7 +50,10 @@ export function DefaultTrend({
       return v == null ? [] : [{ day, value: v }];
     });
   let s: Series | null = null;
-  let missing: string | undefined = WAITING[panel];
+  let missing: string | undefined =
+    panelIn === "fulfilment" && rowIn
+      ? "Daily history of this step starts once each day's journey is saved."
+      : WAITING[panel];
   if (panel === "orders")
     s = {
       label: "Orders a day",
@@ -125,7 +132,7 @@ export function DefaultTrend({
         inner
         onPick={(i) => {
           const day = s?.points[i]?.day;
-          if (day) open("r-days", day);
+          if (day) open("r-days", day, row ? `${panel}:${row}` : panel);
         }}
       />
     </div>

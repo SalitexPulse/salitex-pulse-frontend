@@ -57,6 +57,14 @@ export function pinKeyFor(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" |
 }
 /** How long the wrong-PIN shake lasts before the digits clear (keep in step with `pin-shake` in styles.css). */
 export const SHAKE_MS = 520;
+/** A tiny tick under the finger where the device can do it (not iPhone Safari); never throws. */
+const tick = () => {
+  try {
+    navigator.vibrate?.(8);
+  } catch {
+    /* no vibration here */
+  }
+};
 export function PinKeys({
   pin,
   onDigit,
@@ -98,7 +106,8 @@ export function PinKeys({
       e.preventDefault();
       setPressed(key);
       clearTimeout(timer);
-      timer = setTimeout(() => setPressed(""), 140);
+      timer = setTimeout(() => setPressed(""), 90);
+      tick();
       if (key === "delete") cur.onDelete();
       else cur.onDigit(key);
     };
@@ -131,7 +140,11 @@ export function PinKeys({
               className={`pin-key ${pressed === key ? "pressed" : ""}`}
               disabled={disabled}
               aria-label={key === "delete" ? "Delete digit" : key}
-              onClick={() => (key === "delete" ? onDelete() : onDigit(key))}
+              onClick={() => {
+                tick();
+                if (key === "delete") onDelete();
+                else onDigit(key);
+              }}
             >
               {key === "delete" ? <Delete /> : key}
             </Button>
@@ -160,7 +173,7 @@ export function Login({ onLogin }: { onLogin: (owner: api.Owner) => void }) {
   // Round 9 (B): a device that has a saved passkey asks for it first, the PIN is the second way.
   //   "face" = the prompt is open · "tap" = the browser wanted a tap first (iOS Safari) · "pin" = the PIN pad
   const [mode, setMode] = useState<"pin" | "face" | "tap">(() =>
-    api.faceIdHint() && !api.noAutoFace() ? "face" : "pin",
+    api.faceIdHint() ? (api.noAutoFace() ? "tap" : "face") : "pin",
   );
   const [checked, setChecked] = useState(false);
   const autoRan = useRef(false);
@@ -230,7 +243,9 @@ export function Login({ onLogin }: { onLogin: (owner: api.Owner) => void }) {
     autoRan.current = true;
     const skip = api.noAutoFace();
     api.clearNoAutoFace(); // only the sign-in right after signing out is calm; the next one (lock, cold start) asks again
-    if (skip || !available || !api.faceIdHint() || Date.now() < lockUntil) setMode("pin");
+    if (!available || !api.faceIdHint() || Date.now() < lockUntil) setMode("pin");
+    // after signing out on purpose the prompt does not open by itself, but the big "Unlock with Face ID" button comes first (never the bare keypad)
+    else if (skip) setMode("tap");
     else autoFace();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checked, available]);

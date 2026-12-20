@@ -103,8 +103,9 @@ describe("C · window kit", () => {
         <table />
       </Records>,
     );
-    expect(html).toContain("<details");
-    expect(html).not.toContain(" open");
+    expect(html).toContain("records-toggle");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("<table");
   });
   it("alert cards count urgent and watch", () => {
     const html = renderToStaticMarkup(

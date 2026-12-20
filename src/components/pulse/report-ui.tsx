@@ -247,6 +247,7 @@ function SalesLine({
   return (
     <div
       className="sales-line chart-zoomable"
+      data-zoom=""
       ref={zoom.ref}
       {...zoom.bind}
       style={{ height }}
@@ -443,15 +444,24 @@ const channelColor = (platform: string) => CHANNEL_COLORS[channelName(platform)]
  * Where the money comes from, day by day: the four channels stacked, so the mix and its drift are visible.
  * A single total hides which channel moved; this shows the share and its change at the same time.
  */
-function ChannelFlow({ onPick }: { onPick: (platform: string) => void }) {
+function ChannelFlow({
+  onPick,
+  onPickDay,
+}: {
+  onPick: (platform: string) => void;
+  onPickDay: (date: string) => void;
+}) {
   const { data: r } = useReport();
   const c = channels(r);
   const keys = c.rows.map((p) => channelName(p.platform));
-  const data = r.daily.map((d, i) => {
+  const allData = r.daily.map((d, i) => {
     const row: Record<string, string | number> = { date: d.date };
     for (const p of c.rows) row[channelName(p.platform)] = p.series[i] ?? 0;
     return row;
   });
+  // wheel / pinch zoom, drag to pan, Reset chip: the same as the other day charts (a drag never counts as a tap)
+  const zoom = useChartZoom<HTMLDivElement>(allData.length);
+  const data = allData.slice(zoom.start, zoom.end);
   const total = c.value ?? 0;
   const online = c.rows.find((p) => channelName(p.platform) === "Online");
   const onlineMissing = online != null && online.value == null;
@@ -459,14 +469,25 @@ function ChannelFlow({ onPick }: { onPick: (platform: string) => void }) {
   return (
     <div className="channel-flow">
       <div
-        className="channel-flow-chart"
+        className="channel-flow-chart chart-zoomable"
+        data-zoom=""
+        ref={zoom.ref}
+        {...zoom.bind}
         role="img"
         aria-label={`Sales by channel, ${dayLabel(r.daily[0]?.date ?? r.reportDate)} to ${dayLabel(
           r.daily[r.daily.length - 1]?.date ?? r.reportDate,
         )}: ${c.rows.map((p) => `${channelName(p.platform)} ${money(p.value)}`).join(", ")}`}
       >
+        {zoom.zoomed && <ResetChip reset={zoom.reset} />}
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 6, right: 2, bottom: 0, left: 2 }}>
+          <AreaChart
+            data={data}
+            margin={{ top: 6, right: 2, bottom: 0, left: 2 }}
+            style={{ cursor: "pointer" }}
+            onClick={(next: { activeLabel?: string | number }) => {
+              if (next?.activeLabel != null) onPickDay(String(next.activeLabel));
+            }}
+          >
             <defs>
               {keys.map((k) => (
                 <linearGradient key={k} id={`flow-${k}`} x1="0" y1="0" x2="0" y2="1">
@@ -589,7 +610,7 @@ export function ReportToday() {
           <SalesLine r={r} onPick={(d) => open("r-days", d)} />
           <div className="rbars-foot">
             <span>{monthDay(r.daily[0]?.date ?? r.reportDate)}</span>
-            <button type="button" className="link-btn" onClick={() => open("r-days", lastDate)}>
+            <button type="button" className="link-btn" onClick={() => open("r-days")}>
               all days <ArrowUpRight size={12} />
             </button>
             <span>{dayLabel(lastDate ?? r.reportDate)}</span>
@@ -601,7 +622,7 @@ export function ReportToday() {
           meta={`${monthOf(r.reportDate)} so far`}
           className="channel-card-tile"
         >
-          <ChannelFlow onPick={(p) => open("r-channels", p)} />
+          <ChannelFlow onPick={(p) => open("r-channels", p)} onPickDay={(d) => open("r-days", d)} />
         </Card>
       </div>
     </div>
@@ -673,7 +694,13 @@ export function ReportSales() {
         <Mini
           title="Suits sold"
           value={n(r.target.units)}
-          visual={<MiniBars values={r.daily.slice(-14).map((d) => d.suits)} />}
+          visual={
+            <MiniBars
+              values={r.daily.slice(-14).map((d) => d.suits)}
+              days={r.daily.slice(-14).map((d) => d.date)}
+              onPick={(d) => open("r-days", d)}
+            />
+          }
           delta={suitsDelta}
           deltaNote="vs last week"
         />
@@ -704,16 +731,39 @@ export function ReportSales() {
         <Card
           title="Month at a glance"
           tone="rose"
-          meta={`${r.daily.length} days · darker is more`}
+          meta={`${monthOf(r.reportDate)} · darker is more`}
           onClick={() => open("r-days")}
         >
-          <SalesCalendar days={r.daily.map((d) => ({ date: d.date, value: d.value }))} />
-          <p className="chart-note">One square per day. The last row is the latest week.</p>
+          <SalesCalendar
+            days={r.daily.map((d) => ({ date: d.date, value: d.value }))}
+            onPick={(d) => open("r-days", d)}
+          />
+          <p className="chart-note">One square per day. Grey days have not happened yet.</p>
         </Card>
         <Card title="Targets" tone="indigo" meta="bar is now · line is the goal">
-          {bullets.map((row) => (
-            <TargetBullet key={row.id} row={row} />
-          ))}
+          {bullets.map((row) =>
+            row.id === "sales" ? (
+              <div
+                key={row.id}
+                className="bullet-tap"
+                data-zoom=""
+                role="button"
+                tabIndex={0}
+                aria-label={`${row.title}: open the month target`}
+                onClick={() => open("r-target")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    open("r-target");
+                  }
+                }}
+              >
+                <TargetBullet row={row} />
+              </div>
+            ) : (
+              <TargetBullet key={row.id} row={row} />
+            ),
+          )}
           <p className="chart-note">
             The line on sales is the forecast. Ad cost target is {adTarget}%.
           </p>
@@ -835,13 +885,44 @@ export function ReportSales() {
     </>
   );
 }
-function MiniBars({ values }: { values: number[] }) {
+function MiniBars({
+  values,
+  days,
+  onPick,
+}: {
+  values: number[];
+  /** one date per bar: with `onPick` every bar becomes a button that opens that day */
+  days?: string[];
+  onPick?: (date: string) => void;
+}) {
   const max = Math.max(...values, 1);
+  const tappable = onPick != null && days != null;
   return (
-    <span className="mini-bars" aria-hidden="true">
-      {values.map((v, i) => (
-        <i key={i} style={{ "--h": `${Math.max(3, (v / max) * 100)}%` } as CSSProperties} />
-      ))}
+    <span
+      className={`mini-bars ${tappable ? "tap" : ""}`}
+      {...(tappable ? {} : { "aria-hidden": "true" })}
+    >
+      {values.map((v, i) => {
+        const bar = <i style={{ "--h": `${Math.max(3, (v / max) * 100)}%` } as CSSProperties} />;
+        const day = days?.[i];
+        return tappable && day ? (
+          <button
+            type="button"
+            key={day}
+            className="mini-bar-hit"
+            data-zoom=""
+            title={`${dayLabel(day)} · ${n(v)}`}
+            aria-label={`${dayLabel(day)}: ${n(v)}`}
+            onClick={() => onPick(day)}
+          >
+            {bar}
+          </button>
+        ) : (
+          <span key={i} className="mini-bar-hit">
+            {bar}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -1248,6 +1329,13 @@ function DaysTable({ r, onPick }: { r: ReportData; onPick: (date: string) => voi
   );
 }
 
+/** shown when the report has no field for LAAM at all */
+const NO_LAAM: FieldSource = {
+  status: "not_live",
+  source: "LAAM portal",
+  needs: ["LAAM seller portal"],
+};
+
 export function DayBody({ r, date }: { r: ReportData; date: string }) {
   const { data: pulse } = useQuery({ ...pulseQuery, enabled: false });
   const i = r.daily.findIndex((d) => d.date === date);
@@ -1272,6 +1360,21 @@ export function DayBody({ r, date }: { r: ReportData; date: string }) {
   const vs = (cur: number | null | undefined, ref: number | null) =>
     cur == null || ref == null || ref === 0 ? null : (cur / ref - 1) * 100;
   const web = Math.max(0, o.net - (sana?.value ?? 0) - (daraz?.value ?? 0));
+  const allOrders = o.orders + (sana?.orders ?? 0) + (daraz?.orders ?? 0);
+  const laamDead = !laam || fs["laam"]?.status === "not_live";
+  const chans: {
+    name: string;
+    orders: number | null;
+    net: number | null;
+    source?: FieldSource | undefined;
+  }[] = [
+    { name: "Online", orders: o.orders, net: web },
+    { name: "Sanaullah", orders: sana?.orders ?? 0, net: sana?.value ?? 0 },
+    { name: "Daraz", orders: daraz?.orders ?? 0, net: daraz?.value ?? 0 },
+    laamDead
+      ? { name: "LAAM", orders: null, net: null, source: fs["laam"] ?? NO_LAAM }
+      : { name: "LAAM", orders: laam!.units, net: laam!.value },
+  ];
   const isLatest = i === r.daily.length - 1;
   const hours = pulse && pulse.hour.day === date ? pulse.hour.rows : null;
   const mix = Object.entries(r.mixYesterday ?? {}).filter(([, v]) => v > 0);
@@ -1280,7 +1383,7 @@ export function DayBody({ r, date }: { r: ReportData; date: string }) {
       <TileRow>
         <Tile
           icon={Package}
-          label="Orders"
+          label="Online orders"
           tone="pink"
           value={n(o.orders)}
           delta={vs(
@@ -1314,6 +1417,61 @@ export function DayBody({ r, date }: { r: ReportData; date: string }) {
           source={fs["online[].finalNet"]}
         />
       </TileRow>
+      <h3 className="panel-h">Every channel · orders and net</h3>
+      <TileRow>
+        <Tile
+          icon={Package}
+          label="All orders"
+          tone="pink"
+          value={n(allOrders)}
+          delta={vs(
+            allOrders,
+            avg(
+              (k) =>
+                (rows[k]?.orders ?? 0) + (r.sanaullah[k]?.orders ?? 0) + (r.daraz[k]?.orders ?? 0),
+            ),
+          )}
+          sub="vs 7 days"
+        />
+        <Tile
+          icon={Wallet}
+          label="All net"
+          tone="green"
+          value={money(o.net)}
+          delta={vs(
+            o.net,
+            avg((k) => rows[k]?.net),
+          )}
+          sub="vs 7 days"
+          source={fs["online[].finalNet"]}
+        />
+      </TileRow>
+      <div className="day-channels">
+        {chans.map((c) => (
+          <div className="day-ch" key={c.name}>
+            <i style={{ background: channelColor(c.name) }} />
+            <span className="day-ch-name">{c.name}</span>
+            {c.source ? (
+              <NotLivePill source={c.source} />
+            ) : (
+              <>
+                <b>
+                  {n(c.orders)} <small>{c.name === "LAAM" ? "units" : "orders"}</small>
+                </b>
+                <strong>{money(c.net)}</strong>
+                <em className="day-ch-bar" aria-hidden="true">
+                  <u
+                    style={{
+                      width: `${o.net > 0 ? Math.min(100, ((c.net ?? 0) / o.net) * 100) : 0}%`,
+                      background: channelColor(c.name),
+                    }}
+                  />
+                </em>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
       <h3 className="panel-h">Where it sold</h3>
       <ShareSplit
         rows={[
@@ -1391,6 +1549,7 @@ export function DayBody({ r, date }: { r: ReportData; date: string }) {
 }
 
 function ChannelBody({ r, platform }: { r: ReportData; platform: string }) {
+  const { open } = useLayers();
   const c = channels(r);
   const p = c.rows.find((x) => x.platform === platform);
   if (!p) return null;
@@ -1438,9 +1597,14 @@ function ChannelBody({ r, platform }: { r: ReportData; platform: string }) {
         </p>
       )}
       <Bars
+        inner
         values={rows.map((x) => x.b ?? 0)}
         labels={rows.map((x) => dayLabel(x.date))}
         format={(v) => money(v)}
+        onPick={(i) => {
+          const day = rows[i]?.date;
+          if (day) open("r-days", day, `r-channels:${platform}`);
+        }}
       />
       <Records title="Days · table" count={rows.length}>
         <table className="report-table">
@@ -1603,6 +1767,17 @@ function TargetBody({ r, onPick }: { r: ReportData; onPick: (date: string) => vo
           />
         </TileRow>
       </div>
+      <TileRow>
+        <Tile icon={Wallet} label="Sold so far" tone="pink" value={money(t.achieved)} />
+        <Tile icon={Target} label="Goal" tone="ink" value={money(t.monthly)} />
+        <Tile
+          icon={Package}
+          label="Days left"
+          tone="green"
+          value={String(Math.max(0, dim - day))}
+          sub={`${day} of ${dim} gone`}
+        />
+      </TileRow>
       <h3 className="panel-h">Every day · dashed = daily target</h3>
       <Bars
         inner
@@ -1718,7 +1893,14 @@ export function ReportDetails() {
       </PanelFrame>
     );
   const back = () => {
-    const { row: _row, q: _q, ...rest } = search;
+    // a day opened from a chart inside another window goes back to that window
+    if (search.from) {
+      const [p, ...tail] = search.from.split(":");
+      const rw = tail.join(":");
+      update({ panel: p!, ...(rw ? { row: rw } : {}) });
+      return;
+    }
+    const { row: _row, q: _q, from: _from, ...rest } = search;
     update(rest);
   };
   const t = targetPace(r);

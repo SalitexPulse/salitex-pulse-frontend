@@ -6891,40 +6891,49 @@ button.bubble {
   border-top: 1px dashed color-mix(in oklab, var(--foreground) 25%, transparent);
   padding-top: 6px;
 }
-.records-fold > summary {
+.records-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   cursor: pointer;
+  font: inherit;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted-foreground);
-  list-style: none;
+  text-align: left;
+  transition:
+    transform 0.14s ease,
+    background-color 0.2s ease;
 }
-.records-fold > summary::-webkit-details-marker {
-  display: none;
+.records-toggle:active {
+  transform: scale(0.97);
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
 }
-.records-fold > summary::before {
-  content: "+";
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid currentColor;
-  font-size: 13px;
-  line-height: 1;
-}
-.records-fold[open] > summary::before {
-  content: "-";
-}
-.records-fold > summary b {
+.records-toggle b {
   margin-left: auto;
   font-weight: 600;
   color: var(--foreground);
+}
+.records-chev {
+  flex: none;
+  transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.records-fold.is-open .records-chev {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .records-toggle,
+  .records-chev {
+    transition: none;
+  }
 }
 .muted-shape {
   position: relative;
@@ -7382,4 +7391,337 @@ button.icon-row {
 .yday-top .checking-chip {
   display: table;
   margin: 4px 0 0;
+}
+
+/* Round 10 (6): lock-screen keys answer the finger. Light in fast, fade out slowly; the dot pops as it fills. */
+.pin-keypad .pin-key {
+  transition:
+    background-color 0.3s ease-out,
+    transform 0.3s ease-out;
+}
+.pin-keypad .pin-key:active,
+.pin-keypad .pin-key.pressed {
+  background: var(--rose-tint);
+  transform: scale(0.96);
+  transition-duration: 0.04s;
+}
+.lg-signin .pin-keypad .pin-key:active,
+.lg-signin .pin-keypad .pin-key.pressed {
+  background: #fff;
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--primary) 30%, transparent),
+    inset 0 1px 0 #fff;
+}
+.pin-dots i.filled {
+  animation: pin-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+@keyframes pin-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.4);
+  }
+  100% {
+    transform: scale(1.07);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-keypad .pin-key:active,
+  .pin-keypad .pin-key.pressed {
+    transform: none;
+  }
+  .pin-dots i.filled {
+    animation: none;
+  }
+}
+
+/* Round 10 (4): one day, every channel */
+.day-channels {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 8px;
+}
+.day-ch {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+  padding: 8px 2px;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.day-ch > i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.day-ch-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.day-ch b {
+  font-family: var(--font-number);
+  font-weight: 400;
+  font-size: 14px;
+}
+.day-ch b small {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.day-ch strong {
+  font-family: var(--font-number);
+  font-weight: 400;
+  font-size: 14px;
+  min-width: 84px;
+  text-align: right;
+}
+.day-ch .not-live-chip {
+  grid-column: 3 / -1;
+  justify-self: end;
+}
+.day-ch-bar {
+  grid-column: 2 / -1;
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  overflow: hidden;
+}
+.day-ch-bar u {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  opacity: 0.85;
+}
+
+/* Round 10 (7b): the bars of a mini card can be tapped (one day each) */
+.mini-bars.tap {
+  height: 44px;
+}
+.mini-bar-hit {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  min-width: 0;
+}
+button.mini-bar-hit {
+  cursor: pointer;
+}
+button.mini-bar-hit:hover i,
+button.mini-bar-hit:active i {
+  opacity: 1;
+  background: var(--primary);
+}
+.mini-bars .mini-bar-hit i {
+  width: 100%;
+  flex: none;
+}
+
+/* Round 10 (7d): the sales bar of the Targets card opens the month target */
+.bullet-tap {
+  border-radius: 14px;
+  cursor: pointer;
+  min-height: 44px;
+  transition: background-color 0.2s ease;
+}
+.bullet-tap:hover,
+.bullet-tap:active {
+  background: color-mix(in oklab, var(--primary) 6%, transparent);
+}
+
+/* Round 10 (7e): the month as a real calendar */
+.month-cal {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 420px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.month-cal-head {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.month-cal-day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-family: var(--font-number);
+  font-size: 13px;
+  color: var(--foreground);
+  padding: 0;
+}
+.month-cal-day.has {
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+.month-cal-day.has:active {
+  transform: scale(0.94);
+}
+.month-cal-day.has.dark {
+  color: #fff;
+}
+.month-cal-day.future {
+  background: rgba(35, 31, 32, 0.05);
+  color: var(--ink-soft);
+}
+.month-cal-day.missing {
+  background: transparent;
+  border: 1px dashed rgba(35, 31, 32, 0.2);
+  color: var(--ink-soft);
+}
+.month-cal-gap {
+  display: block;
+}
+
+/* Round 10 (7c/7g): the order funnel in the dashboard's own glass, shaped as a real funnel */
+.funnel-glass {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0;
+  max-width: 640px;
+  margin: 0 auto;
+  filter: drop-shadow(0 10px 14px rgba(90, 40, 80, 0.12));
+}
+.funnel-row {
+  width: 100%;
+}
+.funnel-step {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 64px;
+  padding: 6px 18px;
+  border: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone) 30%, white),
+    color-mix(in oklab, var(--tone) 14%, white)
+  );
+  color: var(--foreground);
+  font: inherit;
+  text-align: center;
+  transition: filter 0.15s ease;
+}
+button.funnel-step {
+  cursor: pointer;
+}
+button.funnel-step:active {
+  filter: brightness(0.96);
+}
+.funnel-text {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  line-height: 1.25;
+}
+.funnel-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+.funnel-step strong {
+  font-family: var(--font-number);
+  font-weight: 400;
+  font-size: 18px;
+}
+.funnel-step strong small {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: rgba(35, 31, 32, 0.72);
+  margin-left: 3px;
+}
+.funnel-drop {
+  font-size: 10.5px;
+  color: rgba(35, 31, 32, 0.72);
+}
+
+
+button.month-cal-day.future {
+  border: 0;
+  cursor: pointer;
+}
+
+/* Round 10 (7h): nested layers. A picture of the parent sits under the growing glass; the glass is the same material as the ghost. */
+.zoom-snapframe {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 28px;
+  padding: 24px 28px 28px;
+}
+.zoom-under {
+  background: rgba(255, 253, 251, 0.92);
+}
+.zoom-sub {
+  background: rgba(255, 253, 251, 0.97);
+  border: 1.5px solid var(--gc-rim);
+  box-shadow: var(--gc-inner), var(--gc-depth);
+  will-change: transform;
+}
+.zoom-snap {
+  min-height: 100%;
+}
+@media (max-width: 760px) {
+  .zoom-snapframe {
+    border-radius: 24px 24px 0 0;
+    padding: 20px 18px 28px;
+  }
+}
+
+/* Round 10 (7i): a large window (report preview): almost the whole screen */
+.detail-panel.zoom-window.zoom-large {
+  top: 24px;
+  bottom: 24px;
+  left: 24px;
+  right: 24px;
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .detail-panel.zoom-window.zoom-large {
+    top: 12px;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    border-radius: 24px;
+  }
+  .zoom-large .zoom-glass,
+  .zoom-large .zoom-scroll,
+  .zoom-large .zoom-snapframe {
+    border-radius: 24px;
+  }
+}
+@media print {
+  .zoom-window,
+  .zoom-scroll,
+  .zoom-content {
+    position: static !important;
+    overflow: visible !important;
+    transform: none !important;
+    height: auto !important;
+  }
+  .zoom-glass,
+  .sheet-scrim,
+  .panel-toolbar {
+    display: none !important;
+  }
 }

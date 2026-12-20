@@ -41,7 +41,16 @@ export function Card({
     <section
       className={`glass-card ${tone} ${onClick ? "interactive-card" : ""} ${className}`}
       {...(onClick ? { "data-zoom": "" } : {})}
-      onClick={onClick}
+      onClick={
+        onClick
+          ? (e) => {
+              // a tap on a mark inside the card (a bar, a day, a point) opens that mark, never also the whole card
+              const mark = (e.target as HTMLElement).closest?.("[data-zoom]");
+              if (mark && mark !== e.currentTarget) return;
+              onClick();
+            }
+          : undefined
+      }
       onKeyDown={(e) => {
         if (onClick && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
@@ -225,6 +234,8 @@ export function SalesChart({
     </div>
   );
 }
+/** Packed, Dispatched, Delivered, then what is still on the road, then what came back. */
+const JOURNEY_ORDER = ["packed", "dispatched", "delivered", "on_the_way", "returned"];
 export function Journey({
   data,
   onClick,
@@ -234,27 +245,29 @@ export function Journey({
 }) {
   return (
     <div>
-      {data.steps.slice(0, 5).map((s) => (
-        <div
-          className={`journey-row ${s.key}`}
-          key={s.key}
-          data-zoom=""
-          onClick={onClick}
-          title={
-            s.count == null
-              ? "Not live · PostEx"
-              : `${s.count.toLocaleString()} orders · ${s.pct}% · details →`
-          }
-        >
-          <span className="muted">{s.label}</span>
-          <div className="journey-track">
-            <div className="journey-bar" style={{ width: `${s.pct ?? 0}%` }} />
+      {JOURNEY_ORDER.map((key) => data.steps.find((x) => x.key === key))
+        .filter((x): x is (typeof data.steps)[number] => x != null)
+        .map((s) => (
+          <div
+            className={`journey-row ${s.key}`}
+            key={s.key}
+            data-zoom=""
+            onClick={onClick}
+            title={
+              s.count == null
+                ? "Not live · PostEx"
+                : `${s.count.toLocaleString()} orders · ${s.pct}% · details →`
+            }
+          >
+            <span className="muted">{s.label}</span>
+            <div className="journey-track">
+              <div className="journey-bar" style={{ width: `${s.pct ?? 0}%` }} />
+            </div>
+            <strong className={s.key === "returned" ? "bad" : ""}>
+              {s.pct == null ? "–" : `${s.pct}%`}
+            </strong>
           </div>
-          <strong className={s.key === "returned" ? "bad" : ""}>
-            {s.pct == null ? "–" : `${s.pct}%`}
-          </strong>
-        </div>
-      ))}
+        ))}
       <div className="journey-bottom">
         {data.atRisk == null ? (
           <>Returned orders and late deliveries appear here once PostEx is connected</>

@@ -58,7 +58,7 @@ import type { FieldSource } from "@/lib/pulse/not-live";
 import { notLive } from "@/data/report";
 import { ReturnReasons } from "./return-reasons";
 import { ReportActions, HistoryButton } from "./report-files";
-import { OrderFunnel, ValueTree } from "./charts";
+import { OrderFunnel, ValueTree, funnelSteps } from "./charts";
 const DEPARTMENT_CARD: Record<string, string> = {
   ads: "ads",
   bestsellers: "bestsellers",
@@ -125,7 +125,8 @@ function BasitAttention({
                 if (e.key === "Enter") open(a.card);
               }}
               className="alert-item"
-              data-zoom="" onClick={() => open(a.card)}
+              data-zoom=""
+              onClick={() => open(a.card)}
               key={`${a.id}-${i}`}
             >
               <span
@@ -304,20 +305,22 @@ function BasitScreenBody({ screen }: { screen: string }) {
         {screen === "bestsellers" && (
           <>
             <ReportCollections />
-            <Card
-              title="What is selling, as area"
-              tone="saffron"
-              meta="yesterday · bigger is more"
-            >
+            <Card title="What is selling, as area" tone="saffron" meta="yesterday · bigger is more">
               <ValueTree
+                unit="pieces"
                 items={data.bestsellers.rows
                   .filter((r) => r.soldYesterday > 0)
                   .slice(0, 12)
-                  .map((r) => ({ id: r.name, value: r.soldYesterday }))}
-                onPick={(name) => {
-                  const row = data.bestsellers.rows.find((r) => r.name === name);
-                  if (row) open("bestsellers", row.code);
-                }}
+                  .map((r) => {
+                    const x = r as { collection?: string | null; category?: string | null };
+                    return {
+                      id: r.code,
+                      label: r.name,
+                      value: r.soldYesterday,
+                      sub: x.collection || x.category || null,
+                    };
+                  })}
+                onPick={(code) => open("bestsellers", code)}
               />
               <p className="chart-note">Each block is a design; the area is yesterday’s pieces.</p>
             </Card>
@@ -354,6 +357,10 @@ function BasitScreenBody({ screen }: { screen: string }) {
                     ? null
                     : `${data.fulfilment.journey.returnRate}%`
                 }
+                source={
+                  fieldSource(data.fulfilment, "journey.returned") ??
+                  (data.fulfilment.journey.returnRate == null ? POSTEX_NOT_LIVE : undefined)
+                }
               />
             </div>
             <div className="fulfil-split">
@@ -364,13 +371,16 @@ function BasitScreenBody({ screen }: { screen: string }) {
                 <ReturnReasons source={fieldSource(data.fulfilment, "returnsByCity")} />
               </Card>
             </div>
-            <Card title="Order funnel" tone="emerald" meta="how many orders reach each step">
+            <Card
+              title="Order funnel"
+              tone="emerald"
+              meta="how many orders reach each step · tap one"
+            >
               <OrderFunnel
-                steps={data.board.journey.steps
-                  .filter((s) => ["packed", "dispatched", "delivered"].includes(s.key) && s.count != null)
-                  .map((s) => ({ id: s.key, label: s.label, value: s.count ?? 0 }))}
+                steps={funnelSteps(data.board.journey)}
+                onPick={(id) => open("fulfilment", id)}
               />
-              <p className="chart-note">Top to bottom: packed, dispatched, delivered.</p>
+              <p className="chart-note">Top to bottom: placed, then each step it reached.</p>
             </Card>
           </>
         )}
@@ -442,6 +452,12 @@ function BasitScreenBody({ screen }: { screen: string }) {
     </div>
   );
 }
+/** shown when the server did not say why the return figures are missing */
+const POSTEX_NOT_LIVE: FieldSource = {
+  status: "not_live",
+  source: "PostEx",
+  needs: ["PostEx"],
+};
 export function Mini({
   title,
   value,

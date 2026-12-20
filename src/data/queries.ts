@@ -90,10 +90,11 @@ export const ownerQuery = queryOptions({
   },
 });
 
-export type PulseSearch = { panel?: string; by?: string; row?: string; q?: string };
+/** `from` = the window to go back to ("r-channels:Online"): a day opened from a chart inside another window returns there. */
+export type PulseSearch = { panel?: string; by?: string; row?: string; q?: string; from?: string };
 export function validatePulseSearch(raw: Record<string, unknown>): PulseSearch {
   const result: PulseSearch = {};
-  for (const key of ["panel", "by", "row", "q"] as const)
+  for (const key of ["panel", "by", "row", "q", "from"] as const)
     if (typeof raw[key] === "string") result[key] = raw[key];
   return result;
 }
