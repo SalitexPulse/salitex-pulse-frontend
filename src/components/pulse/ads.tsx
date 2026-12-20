@@ -2,6 +2,7 @@
 import type { CSSProperties } from "react";
 import { money } from "@/data/queries";
 import { Sparkline } from "./graphics";
+import { Tip } from "./tip";
 import type { Pulse } from "./hooks";
 
 type Ads = {
@@ -52,18 +53,28 @@ export function AdsDaily({ ads, onClick }: { ads: Ads; onClick?: () => void }) {
                 className={`ads-fill anim-grow ${state}`}
                 style={{ width: pos(d.costPct ?? 0) }}
               />
-              <i className="ads-target" style={{ left: pos(target) }} title={`Target ${target}%`} />
+              <i className="ads-target" style={{ left: pos(target) }} aria-hidden="true" />
             </div>
             <strong className={`ads-pct ${state}`}>
               {d.costPct}%{over > 0 && <small>+{over.toFixed(1)}</small>}
             </strong>
-            <div
-              className="ads-pair"
-              title={`${money(d.spend)} spent of ${money(d.net)} net sales`}
+            <Tip
+              className="ads-pair-tip"
+              size="small"
+              align="right"
+              focusable={false}
+              label={
+                <>
+                  <strong>{money(d.net)} net sales</strong>
+                  <span>{money(d.spend)} ad spend · tap the row for details</span>
+                </>
+              }
             >
-              <span className="pair-net" style={{ width: `${(d.net / maxNet) * 100}%` }} />
-              <span className="pair-spend" style={{ width: `${(d.spend / maxNet) * 100}%` }} />
-            </div>
+              <div className="ads-pair">
+                <span className="pair-net" style={{ width: `${(d.net / maxNet) * 100}%` }} />
+                <span className="pair-spend" style={{ width: `${(d.spend / maxNet) * 100}%` }} />
+              </div>
+            </Tip>
           </div>
         );
       })}
