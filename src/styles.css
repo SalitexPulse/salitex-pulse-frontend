@@ -6840,3 +6840,288 @@ button.cal-day:focus-visible {
     background: var(--card);
   }
 }
+
+/* ═══════════════════ Round 3 ═══════════════════ */
+
+/* item 4 · card text is black on the light glass card (the app has no dark theme) */
+.glass-card {
+  color: #000;
+  --foreground: #000;
+}
+
+/* item 7 · the pie gets room for a pulled slice and its shadow, so no slice is cut off */
+.pie-wrap {
+  flex: 0 0 auto;
+}
+.pie-wrap svg {
+  display: block;
+  overflow: visible;
+}
+
+/* item 1 · live on the website: a light purple gradient bar, with a clear legend */
+.live-gradient,
+.live-stock > i {
+  background: linear-gradient(90deg, #ecdcf6 0%, var(--plum-soft) 52%, var(--plum) 100%);
+}
+.live-key {
+  gap: 6px 18px;
+}
+.live-key span {
+  color: var(--ink-soft);
+}
+
+/* item 6 · hover text: compact tips on small chart parts, a rich tip on the funnel */
+.rbars > .tip {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  align-items: stretch;
+}
+.rbars > .tip > .rbar {
+  width: 100%;
+  height: 100%;
+}
+.ads-row > .ads-pair-tip {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+}
+.ads-pair-tip > .ads-pair {
+  flex: 1 1 auto;
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .ads-row > .ads-pair-tip {
+    grid-column: 2 / 4;
+  }
+}
+.tip-bubble {
+  z-index: 60;
+}
+
+/* item 3 · order funnel: frosted glass bands with a soft coloured glow behind */
+.funnel-glass {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  isolation: isolate;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 2px 0 4px;
+}
+.funnel-glow {
+  position: absolute;
+  inset: 6% 14%;
+  z-index: 0;
+  border-radius: 40%;
+  background:
+    radial-gradient(42% 42% at 50% 12%, rgba(194, 24, 91, 0.42), transparent 72%),
+    radial-gradient(42% 42% at 54% 52%, rgba(201, 138, 12, 0.38), transparent 72%),
+    radial-gradient(46% 46% at 50% 88%, rgba(30, 107, 88, 0.4), transparent 72%);
+  filter: blur(26px);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.funnel-row {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-height: 0;
+  filter: drop-shadow(0 10px 14px rgba(35, 31, 32, 0.14));
+}
+.funnel-row:hover,
+.funnel-row:focus-within {
+  z-index: 5;
+}
+.funnel-rim {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: rgba(255, 255, 255, 0.94);
+}
+.tip.funnel-tipwrap {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border-radius: 0;
+}
+.funnel-layer {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 12px;
+  border: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--c) 48%, rgba(255, 255, 255, 0.5)),
+    color-mix(in oklab, var(--c) 16%, rgba(255, 255, 255, 0.32))
+  );
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+  color: #000;
+  font: inherit;
+  cursor: default;
+  overflow: hidden;
+  transition: filter 0.18s ease;
+}
+.funnel-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 52%);
+  pointer-events: none;
+}
+.funnel-layer:focus-visible {
+  outline: none;
+}
+.tip:hover > .funnel-layer,
+.tip:focus-within > .funnel-layer {
+  filter: brightness(1.06);
+}
+.funnel-label,
+.funnel-value,
+.funnel-layer small {
+  position: relative;
+  z-index: 1;
+}
+.funnel-label {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.funnel-value {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.funnel-layer small {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  opacity: 0.72;
+}
+
+/* item 5 · collections table: clear headers, right-aligned numbers, a total row and a phone hint */
+.col-table th {
+  padding: 10px 10px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid rgba(35, 31, 32, 0.12);
+}
+.col-table td {
+  padding: 12px 10px;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.col-table th:first-child,
+.col-table td:first-child {
+  padding-left: 2px;
+}
+.col-table th:last-child,
+.col-table td:last-child {
+  padding-right: 2px;
+}
+.col-table tbody tr:focus-visible {
+  outline: none;
+}
+.col-table tbody tr:focus-visible td {
+  background: var(--saffron-tint);
+}
+.col-table tfoot td {
+  border-top: 1.5px solid rgba(35, 31, 32, 0.14);
+  border-bottom: 0;
+  padding-top: 12px;
+  padding-bottom: 2px;
+  font-weight: 600;
+  color: #000;
+}
+.col-table tfoot td:first-child {
+  box-shadow: none;
+}
+/* item 2 · ads: nine small tiles become one Ad efficiency card with three groups */
+.ads-eff {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 28px;
+}
+.ads-eff-group {
+  min-width: 0;
+}
+.ads-eff-label {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--section-ink, var(--section));
+}
+.ads-eff-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(35, 31, 32, 0.08);
+}
+.ads-eff-group .ads-eff-stat:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+.ads-eff-stat small {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.ads-eff-stat strong {
+  font-size: 17px;
+  font-weight: 400;
+  color: #000;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ads-eff-stat strong.bad {
+  color: var(--bad-ink);
+}
+.ads-eff-stat .not-live-chip {
+  grid-column: 2;
+  justify-self: end;
+}
+.ads-eff-visual {
+  grid-column: 1 / -1;
+}
+.ads-eff-visual .mini-bar {
+  margin-top: 4px;
+}
+@media (max-width: 760px) {
+  .ads-eff {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .ads-eff-group + .ads-eff-group {
+    padding-top: 10px;
+    border-top: 1px solid rgba(35, 31, 32, 0.1);
+  }
+}
+.col-scroll-hint {
+  display: none;
+}
+@media (max-width: 760px) {
+  .col-scroll-hint {
+    display: block;
+    margin: 8px 0 0;
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+}
