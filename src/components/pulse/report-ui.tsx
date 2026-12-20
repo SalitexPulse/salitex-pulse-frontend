@@ -163,18 +163,28 @@ function Bars({
   return (
     <div className="rbars" role="group" aria-label="Daily bars">
       {values.map((v, i) => (
-        <button
-          type="button"
+        <Tip
           key={labels[i] ?? i}
-          className={`rbar ${i === highlight ? "hi" : ""}`}
-          style={{ "--h": `${Math.max(2, (v / max) * 100)}%`, "--i": i } as CSSProperties}
-          title={`${labels[i]} · ${format(v)}`}
-          aria-label={`${labels[i]}: ${format(v)}`}
-          data-zoom=""
-          onClick={() => onPick?.(i)}
+          focusable={false}
+          align={i === 0 ? "left" : i === values.length - 1 ? "right" : "center"}
+          label={
+            <>
+              <strong>{labels[i]}</strong>
+              <span>{format(v)}</span>
+            </>
+          }
         >
-          <i />
-        </button>
+          <button
+            type="button"
+            className={`rbar ${i === highlight ? "hi" : ""}`}
+            style={{ "--h": `${Math.max(2, (v / max) * 100)}%`, "--i": i } as CSSProperties}
+            aria-label={`${labels[i]}: ${format(v)}`}
+            data-zoom=""
+            onClick={() => onPick?.(i)}
+          >
+            <i />
+          </button>
+        </Tip>
       ))}
     </div>
   );
@@ -815,6 +825,34 @@ function MiniBars({ values }: { values: number[] }) {
   );
 }
 
+/** One number in the Ad efficiency card: label on the left, value on the right. */
+function AdsStat({
+  label,
+  value,
+  source,
+  tone,
+  visual,
+}: {
+  label: string;
+  value: string;
+  source?: FieldSource | undefined;
+  tone?: "bad" | undefined;
+  visual?: ReactNode;
+}) {
+  const dead = source?.status === "not_live";
+  return (
+    <div className="ads-eff-stat">
+      <small>{label}</small>
+      <strong className={`editorial ${!dead && tone ? tone : ""}`}>{dead ? "–" : value}</strong>
+      {dead ? (
+        <NotLivePill source={source} />
+      ) : visual ? (
+        <div className="ads-eff-visual">{visual}</div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Extra ad numbers from Rasheed's spending report, shown above Basit's existing ads screen. */
 export function ReportAdsTop() {
   const { data: r } = useReport();
@@ -822,49 +860,57 @@ export function ReportAdsTop() {
   const fs = r.fieldSources ?? {};
   const rs = (x: number | null, f: (v: number) => string) => (x == null ? "–" : f(x));
   return (
-    <>
-      <div className="section-metrics">
-        <Mini title="Ad spend" value={money(a.spend)} source={fs["online[].spend"]} />
-        <Mini
-          title="Cost of sales"
-          value={rs(a.costPct, (v) => `${v.toFixed(0)}%`)}
-          source={fs["online[].spend"]}
-          tone={a.costPct != null && a.costPct > 15 ? "bad" : undefined}
-          visual={
-            a.costPct == null ? undefined : (
-              <MiniBar pct={a.costPct} color="var(--indigo)" />
-            )
-          }
-        />
-        <Mini
-          title="Per order"
-          value={rs(a.cpo, (v) => `Rs ${n(v)}`)}
-          source={fs["online[].spend"]}
-        />
+    <Card
+      title="Ad efficiency"
+      tone="indigo"
+      meta={`${monthOf(r.reportDate)} so far`}
+      className="ads-eff-card"
+    >
+      <div className="ads-eff">
+        <div className="ads-eff-group">
+          <h4 className="ads-eff-label">Spend</h4>
+          <AdsStat label="Ad spend" value={money(a.spend)} source={fs["online[].spend"]} />
+          <AdsStat
+            label="Cost of sales"
+            value={rs(a.costPct, (v) => `${v.toFixed(0)}%`)}
+            source={fs["online[].spend"]}
+            tone={a.costPct != null && a.costPct > 15 ? "bad" : undefined}
+            visual={
+              a.costPct == null ? undefined : <MiniBar pct={a.costPct} color="var(--indigo)" />
+            }
+          />
+          <AdsStat
+            label="Per order"
+            value={rs(a.cpo, (v) => `Rs ${n(v)}`)}
+            source={fs["online[].spend"]}
+          />
+        </div>
+        <div className="ads-eff-group">
+          <h4 className="ads-eff-label">Traffic</h4>
+          <AdsStat label="Conversion" value={rs(a.crPct, (v) => `${v.toFixed(2)}%`)} />
+          <AdsStat label="Visitors" value={rs(a.traffic, (v) => `${(v / 1000).toFixed(0)}k`)} />
+          <AdsStat
+            label="Return on spend"
+            value={rs(a.roi, (v) => `${v.toFixed(1)}×`)}
+            source={fs["online[].spend"]}
+          />
+        </div>
+        <div className="ads-eff-group">
+          <h4 className="ads-eff-label">Order value</h4>
+          <AdsStat
+            label="Average order"
+            value={rs(a.aov, (v) => `Rs ${n(v)}`)}
+            source={fs["online[].finalNet"]}
+          />
+          <AdsStat label="Suits per order" value={rs(a.upt, (v) => v.toFixed(2))} />
+          <AdsStat
+            label="Price per suit"
+            value={rs(a.asp, (v) => `Rs ${n(v)}`)}
+            source={fs["online[].finalNet"]}
+          />
+        </div>
       </div>
-      <div className="section-metrics">
-        <Mini title="Conversion" value={rs(a.crPct, (v) => `${v.toFixed(2)}%`)} />
-        <Mini title="Visitors" value={rs(a.traffic, (v) => `${(v / 1000).toFixed(0)}k`)} />
-        <Mini
-          title="Return on spend"
-          value={rs(a.roi, (v) => `${v.toFixed(1)}×`)}
-          source={fs["online[].spend"]}
-        />
-      </div>
-      <div className="section-metrics">
-        <Mini
-          title="Average order"
-          value={rs(a.aov, (v) => `Rs ${n(v)}`)}
-          source={fs["online[].finalNet"]}
-        />
-        <Mini title="Suits per order" value={rs(a.upt, (v) => v.toFixed(2))} />
-        <Mini
-          title="Price per suit"
-          value={rs(a.asp, (v) => `Rs ${n(v)}`)}
-          source={fs["online[].finalNet"]}
-        />
-      </div>
-    </>
+    </Card>
   );
 }
 export function adsDays(r: ReportData, target: number) {
@@ -1092,6 +1138,15 @@ export function ReportCollections() {
     c.designs.filter((d) => designFlags(d, c.ageDays).includes("sells out soon")),
   );
   const pl = r.printedLawn;
+  const totals = cols.reduce(
+    (s, c) => ({
+      sold: s.sold + c.sold,
+      added: s.added + c.added,
+      yday: s.yday + c.yesterday,
+      left: s.left + c.available,
+    }),
+    { sold: 0, added: 0, yday: 0, left: 0 },
+  );
   if (!cols.length)
     return (
       <NotLiveBlock
@@ -1127,14 +1182,17 @@ export function ReportCollections() {
       <Card title="All collections" tone="saffron" meta="tap a row to open">
         <div className="col-table-wrap">
           <table className="report-table col-table">
+            <caption className="sr-only">
+              Collections: price, pieces sold, share sold, sold yesterday and left in stock
+            </caption>
             <thead>
               <tr>
-                <th>Collection</th>
-                <th>Price</th>
-                <th>Sold</th>
-                <th>Sold %</th>
-                <th>Yesterday</th>
-                <th>Left</th>
+                <th scope="col">Collection</th>
+                <th scope="col">Price</th>
+                <th scope="col">Sold</th>
+                <th scope="col">Sold %</th>
+                <th scope="col">Yesterday</th>
+                <th scope="col">Left</th>
               </tr>
             </thead>
             <tbody>
@@ -1169,8 +1227,21 @@ export function ReportCollections() {
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="total">
+                <td>All collections</td>
+                <td>–</td>
+                <td>
+                  {n(totals.sold)} of {n(totals.added)}
+                </td>
+                <td>–</td>
+                <td>{totals.yday ? `+${n(totals.yday)}` : "–"}</td>
+                <td>{n(totals.left)}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
+        <p className="col-scroll-hint">Swipe the table sideways to see price, sold and left.</p>
       </Card>
       <Card
         title="Printed lawn"
@@ -1283,10 +1354,10 @@ export function ReportStock() {
         {s.categories.length > 0 && (
           <p className="live-key">
             <span>
-              <i className="live-gradient" /> live on the website
+              <i className="live-gradient" /> purple: live on the website
             </span>
             <span>
-              <i className="live-pale" /> in stock, not live yet
+              <i className="live-pale" /> grey: in stock, not live yet
             </span>
           </p>
         )}
