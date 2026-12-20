@@ -1,6 +1,7 @@
 // One zoom for everything you tap (Round 7). A tapped thing remembers its own shape; the glass window grows from it and shrinks back into it.
 // Every tappable thing that shows data is a <Zoomable> (Card is one already). Controls (buttons, links, steppers, inputs) are not.
 import { createElement, type ElementType, type HTMLAttributes, type ReactNode } from "react";
+import { chartGestureActive } from "./chart-zoom";
 
 /** All durations and the easing live here, so they can be tuned in one place. */
 export const ZOOM = {
@@ -12,14 +13,14 @@ export const ZOOM = {
   behindDim: 0.25,
 };
 
-export type Origin = { el: HTMLElement; rect: DOMRect; radius: number };
+export type Origin = { el: HTMLElement; rect: DOMRect; radius: number; sy: number; sx: number };
 let origin: Origin | null = null;
 
 /** Remember what was tapped. Called by <Zoomable> and by the document listener below. */
 export function markOrigin(el: HTMLElement) {
   const rect = el.getBoundingClientRect();
   const radius = 18;
-  origin = { el, rect, radius };
+  origin = { el, rect, radius, sy: window.scrollY, sx: window.scrollX };
 }
 export const takeOrigin = () => origin;
 /** true when the last thing the person used was the keyboard (focus is only handed back, and a ring only drawn, then) */
@@ -180,8 +181,10 @@ export function installZoomOrigin() {
         performance.now() - t0,
       );
       const z = zoomTarget(e);
-      if (!z) return dropPrepared();
-      if (prepared?.el === z) origin = { el: z, rect: prepared.rect, radius: 18 };
+      // the click that ends a chart drag or pinch is not a tap on a data point
+      if (!z || chartGestureActive()) return dropPrepared();
+      if (prepared?.el === z)
+        origin = { el: z, rect: prepared.rect, radius: 18, sy: window.scrollY, sx: window.scrollX };
       else markOrigin(z);
       if (origin && !reduced()) startGhost(origin, t0);
     },

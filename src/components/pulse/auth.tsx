@@ -157,10 +157,18 @@ export function Login({ onLogin }: { onLogin: (owner: api.Owner) => void }) {
   const [forgot, setForgot] = useState(false);
   const [reset, setReset] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Round 9 (B): a device that has a saved passkey asks for it first, the PIN is the second way.
+  //   "face" = the prompt is open · "tap" = the browser wanted a tap first (iOS Safari) · "pin" = the PIN pad
+  const [mode, setMode] = useState<"pin" | "face" | "tap">(() =>
+    api.faceIdHint() && !api.noAutoFace() ? "face" : "pin",
+  );
+  const [checked, setChecked] = useState(false);
+  const autoRan = useRef(false);
   useEffect(() => {
-    void Promise.all([biometricAvailable(), api.passkeysEnabled()]).then(([device, server]) =>
-      setAvailable(device && server),
-    );
+    void Promise.all([biometricAvailable(), api.passkeysEnabled()]).then(([device, server]) => {
+      setAvailable(device && server);
+      setChecked(true);
+    });
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -207,6 +215,25 @@ export function Login({ onLogin }: { onLogin: (owner: api.Owner) => void }) {
     setPin(next);
     if (next.length === 6) void submit(next);
   };
+  /** The automatic prompt. A refusal within half a second is the browser asking for a tap; anything else means "PIN". */
+  const autoFace = (fromTap = false) => {
+    const t0 = performance.now();
+    setMode("face");
+    biometricSignIn().then(onLogin, (e) => {
+      const quick = performance.now() - t0 < 500;
+      const refused = e instanceof Error && /cancelled/i.test(e.message);
+      setMode(!fromTap && quick && refused ? "tap" : "pin");
+    });
+  };
+  useEffect(() => {
+    if (!checked || autoRan.current) return;
+    autoRan.current = true;
+    const skip = api.noAutoFace();
+    api.clearNoAutoFace(); // only the sign-in right after signing out is calm; the next one (lock, cold start) asks again
+    if (skip || !available || !api.faceIdHint() || Date.now() < lockUntil) setMode("pin");
+    else autoFace();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checked, available]);
   const face = async (recovery = false) => {
     try {
       const owner = await biometricSignIn();
@@ -225,34 +252,56 @@ export function Login({ onLogin }: { onLogin: (owner: api.Owner) => void }) {
       <div className="lg-signin glass-lg">
         <BrandMark size="lg" />
         <h2>{now < lockUntil ? "A little pause" : "Welcome back"}</h2>
-        {available && (
-          <Button
-            variant="outline"
-            className="pulse-button lg-face"
-            onClick={() => void face()}
-            disabled={now < lockUntil}
-          >
-            <BiometricIcon /> {biometric().label}
-          </Button>
-        )}
-        <PinKeys
-          pin={pin}
-          onDigit={digit}
-          onDelete={() => setPin((p) => p.slice(0, -1))}
-          onEnter={() => void submit(pin)}
-          disabled={busy || wrong || now < lockUntil || forgot || reset}
-          shake={attempts}
-          wrong={wrong}
-          status={
-            <span className="auth-error" aria-live="polite">
-              {error ||
-                (now < lockUntil ? `Try again in ${Math.ceil((lockUntil - now) / 1000)} s` : "")}
+        {mode !== "pin" && now >= lockUntil ? (
+          <div className="lg-face-first">
+            <span className="lg-face-icon" aria-hidden="true">
+              <BiometricIcon size={44} />
             </span>
-          }
-        />
-        <Button variant="link" size="sm" className="lg-forgot" onClick={() => setForgot(true)}>
-          Forgot PIN?
-        </Button>
+            {mode === "tap" ? (
+              <Button className="pulse-button lg-face-big" onClick={() => autoFace(true)}>
+                Unlock with {biometric().label}
+              </Button>
+            ) : (
+              <p role="status">Opening {biometric().label}…</p>
+            )}
+            <Button variant="link" size="sm" className="lg-forgot" onClick={() => setMode("pin")}>
+              Use PIN
+            </Button>
+          </div>
+        ) : (
+          <>
+            {available && (
+              <Button
+                variant="outline"
+                className="pulse-button lg-face"
+                onClick={() => void face()}
+                disabled={now < lockUntil}
+              >
+                <BiometricIcon /> {biometric().label}
+              </Button>
+            )}
+            <PinKeys
+              pin={pin}
+              onDigit={digit}
+              onDelete={() => setPin((p) => p.slice(0, -1))}
+              onEnter={() => void submit(pin)}
+              disabled={busy || wrong || now < lockUntil || forgot || reset}
+              shake={attempts}
+              wrong={wrong}
+              status={
+                <span className="auth-error" aria-live="polite">
+                  {error ||
+                    (now < lockUntil
+                      ? `Try again in ${Math.ceil((lockUntil - now) / 1000)} s`
+                      : "")}
+                </span>
+              }
+            />
+            <Button variant="link" size="sm" className="lg-forgot" onClick={() => setForgot(true)}>
+              Forgot PIN?
+            </Button>
+          </>
+        )}
       </div>
       {forgot && (
         <Sheet title="Forgot your PIN?" onClose={() => setForgot(false)}>

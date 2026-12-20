@@ -2,7 +2,7 @@
 // The numbers come from the STL server after sign-in (GET /api/ecom/daily-report) and are never part of the
 // downloaded code: nothing is loaded, nothing is shown (the screens say "waiting for data").
 import { queryOptions } from "@tanstack/react-query";
-import { ApiError, apiGet } from "./api";
+import { ApiError, apiGet, dbPaused } from "./api";
 import type { ReportData, OnlineDay, Collection, Design } from "./report/types";
 import type { FieldSources } from "@/lib/pulse/not-live";
 
@@ -16,11 +16,14 @@ export const getReport = (date?: string) =>
   );
 export const reportQuery = queryOptions({
   queryKey: ["report", "shopify-v1"],
-  staleTime: 300_000,
+  staleTime: 900_000,
+  refetchOnWindowFocus: false,
   gcTime: 86_400_000,
   networkMode: "always",
   retry: (count, error) =>
-    !(error instanceof ApiError && [401, 403, 404].includes(error.status)) && count < 2,
+    !dbPaused(error) &&
+    !(error instanceof ApiError && [401, 403, 404].includes(error.status)) &&
+    count < 2,
   queryFn: () => getReport(),
 });
 /** True when the server simply has no report yet (not an error to retry). */

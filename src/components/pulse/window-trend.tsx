@@ -36,6 +36,8 @@ export function DefaultTrend({
   const { data: r } = useQuery(reportQuery);
   const { open } = useLayerActions();
   if (!panel || !r || panel === "reports" || panel === "alerts") return null;
+  // the target window already shows every day as bars
+  if ((panel === "r-target" || panel === "r-days") && !row) return null;
   const rows = onlineRows(r);
   const days = r.daily.map((d) => d.date);
   const pick = (f: (i: number) => number | null): { day: string; value: number }[] =>

@@ -26,22 +26,33 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 const getPending = () => pending;
+/** Where the page was scrolled when a window opened; closing (any way) puts it back, whatever the router does. */
+let scrollAtOpen: number | null = null;
 
 /** Opening and closing, with no subscription: a card that only opens a window does not re-render when a window opens. */
 export function useLayerActions() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const prefetch = () => void queryClient.prefetchQuery(pulseQuery);
+  // Only when nothing is loaded yet: hovering or touching never asks the server again (the answers are built once a day).
+  const prefetch = () => {
+    if (!queryClient.getQueryData(pulseQuery.queryKey)) void queryClient.prefetchQuery(pulseQuery);
+  };
   const update = (next: PulseSearch, delayMs?: number) => {
     // a zoom ghost is growing: its first frame goes to the screen first, then the (hidden) window is built behind it,
     // and the page re-render (the address change) waits until the zoom is over
+    if (next.panel && scrollAtOpen === null) scrollAtOpen = window.scrollY;
     const moving = peekGhostDim() !== null;
     if (moving) requestAnimationFrame(() => setTimeout(() => setPending(next), 0));
     else setPending(next);
     const wait = delayMs ?? (moving ? ZOOM.open * 1000 + 60 : 0);
     window.setTimeout(() => {
-      void router.navigate({ to: ".", search: next as never }).finally(() => {
+      void router.navigate({ to: ".", search: next as never, resetScroll: false }).finally(() => {
         if (pending === next) setPending(null);
+        if (!next.panel && scrollAtOpen !== null) {
+          const y = scrollAtOpen;
+          scrollAtOpen = null;
+          if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+        }
       });
     }, wait);
   };

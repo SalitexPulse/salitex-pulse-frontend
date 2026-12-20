@@ -1,9 +1,13 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as api from "./api";
 import * as owner from "./owner";
+/** Screens ask once when they open and then rest 15 minutes: the server builds its answers once a day, so asking more often only costs transfer. A database limit is not retried. */
+const retryUnlessPaused = (count: number, error: unknown) => !api.dbPaused(error) && count < 2;
 export const pulseQuery = queryOptions({
   queryKey: ["pulse", "server-v2"],
-  staleTime: 300_000,
+  staleTime: 900_000,
+  refetchOnWindowFocus: false,
+  retry: retryUnlessPaused,
   gcTime: 86_400_000,
   networkMode: "always",
   queryFn: async () => {
@@ -62,7 +66,9 @@ export const pulseQuery = queryOptions({
 /** Ahmed's data (his own login only): the STL server's /api/pulse + alerts + settings + the 30-day trends. */
 export const ownerQuery = queryOptions({
   queryKey: ["owner", "sample-v1"],
-  staleTime: 300_000,
+  staleTime: 900_000,
+  refetchOnWindowFocus: false,
+  retry: retryUnlessPaused,
   gcTime: 86_400_000,
   networkMode: "always",
   queryFn: async () => {

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const FILES = ["visuals", "ads", "report-ui", "screens", "graphics", "window-trend"].map(
+const FILES = ["visuals", "ads", "report-ui", "screens", "graphics", "window-trend", "details", "window-kit", "window-visuals", "charts"].map(
   (f) => `src/components/pulse/${f}.tsx`,
 );
 /** Native elements that are controls, not data: they stay instant. */

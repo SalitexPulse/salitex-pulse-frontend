@@ -32,12 +32,13 @@ import {
   devices,
   faceIdHint,
   passkeysEnabled,
+  dbPaused,
   type Owner,
 } from "@/data/api";
 import { pulseQuery, ownerQuery, lowCover } from "@/data/queries";
 import { reportQuery } from "@/data/report";
 import { useLayerActions } from "./hooks";
-import { Freshness, LastUpdated } from "./freshness";
+import { Freshness, LastUpdated, PausedChip } from "./freshness";
 import { fieldSource } from "@/lib/pulse/not-live";
 import { Login, OfflineFirst, biometricAvailable, BiometricPrompt } from "./auth";
 import { Today, SectionScreen, Attention } from "./screens";
@@ -106,8 +107,11 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
   const { prefetch, open } = useLayerActions();
   const [owner, setOwner] = useState<Owner | null>(null);
   // Numbers come from the server after sign-in, and only the signed-in person's own: Basit never asks for Ahmed's, Ahmed never for Basit's.
-  const { data, dataUpdatedAt } = useQuery({ ...pulseQuery, enabled: owner?.view === "ecommerce" });
-  const { data: ownerData } = useQuery({ ...ownerQuery, enabled: owner?.view === "business" });
+  const { data, dataUpdatedAt, error: pulseError } = useQuery({ ...pulseQuery, enabled: owner?.view === "ecommerce" });
+  const { data: ownerData, error: ownerError, dataUpdatedAt: ownerAt } = useQuery({ ...ownerQuery, enabled: owner?.view === "business" });
+  // The database is over its limit or not reachable: signed-in numbers stay on screen, marked Paused with the time of the last good load.
+  const paused = dbPaused(owner?.view === "business" ? ownerError : pulseError);
+  const pausedAt = owner?.view === "business" ? ownerAt : dataUpdatedAt;
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const [biometric, setBiometric] = useState(false);
@@ -228,25 +232,7 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
   useEffect(() => {
     if (owner) warm();
   }, [owner?.name]);
-  // backup: finger down or mouse over a tappable thing asks again (a no-op when the data is already fresh)
-  useEffect(() => {
-    if (!owner) return;
-    const again = (e: Event) => {
-      if (!(e.target as HTMLElement | null)?.closest?.("[data-zoom]")) return;
-      if (owner.view === "business") void queryClient.prefetchQuery(ownerQuery);
-      else {
-        void queryClient.prefetchQuery(pulseQuery);
-        void queryClient.prefetchQuery(reportQuery);
-      }
-    };
-    document.addEventListener("pointerdown", again, true);
-    document.addEventListener("pointerover", again, true);
-    return () => {
-      document.removeEventListener("pointerdown", again, true);
-      document.removeEventListener("pointerover", again, true);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner?.name]);
+  // Finger-down / hover no longer ask the server again (20 Dec, Neon transfer limit): the screen loads everything once when it opens.
   const signedIn = (person: Owner) => {
     setOwner(person);
     void router.navigate({ to: "/" });
@@ -438,7 +424,9 @@ export function PulseApp({ screen = "today" }: { screen?: string }) {
                 <p>{date} · yesterday’s numbers</p>
               </div>
               <div className="header-chips">
-                {owner.view === "business" || !data || data.board.sample ? (
+                {paused ? (
+                  <PausedChip at={pausedAt} />
+                ) : owner.view === "business" || !data || data.board.sample ? (
                   <Freshness
                     takenAt={owner.view === "business" ? ownerData?.pulse.takenAt : dataUpdatedAt}
                     offline={!online}

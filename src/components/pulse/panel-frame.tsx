@@ -121,20 +121,28 @@ export function PanelFrame({
               <X />
             </Button>
           </div>
-          {source ? (
-            <span className="chip src-chip mb-3">{source}</span>
-          ) : pulse && !pulse.board.sample ? (
-            <span className="chip src-chip mb-3">SHOPIFY · LIVE</span>
-          ) : (
-            <span className="chip sample-chip mb-3">SAMPLE DATA</span>
-          )}
           <h2>{title}</h2>
-          <p className="panel-subtitle">
-            {subtitle ?? `${dayText} · ${row ? "Selected records" : "Yesterday’s numbers"}`}
+          <p className="panel-subtitle win-meta">
+            {source ? (
+              <span className="chip src-chip">{source}</span>
+            ) : pulse && !pulse.board.sample ? (
+              <span className="chip src-chip">SHOPIFY · LIVE</span>
+            ) : (
+              <span className="chip sample-chip">SAMPLE DATA</span>
+            )}
+            <span>
+              {subtitle ?? `${dayText} · ${row ? "Selected records" : "Yesterday’s numbers"}`}
+            </span>
           </p>
           <Suspense fallback={null}>
             <Ready />
             {children}
+            {HOW[panel] && (
+              <p className="win-foot">
+                <i />
+                {HOW[panel]}
+              </p>
+            )}
           </Suspense>
         </ZoomWindow>
       )}
@@ -330,13 +338,10 @@ function ZoomWindow({
     };
     ghostRef.current?.glass.remove();
     if (!box || !g || !c || !sc) return finish();
-    document.documentElement.removeAttribute("data-zoom-open"); // the page returns to full size while the window shrinks
+    document.documentElement.removeAttribute("data-zoom-open"); // (kept for older styles; the page no longer scales)
     g.classList.remove("is-landed");
-    sc.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: reduced ? 150 : ms(ZOOM.close),
-      fill: "forwards",
-    });
     if (swiped.current) {
+      sc.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms(ZOOM.close), fill: "forwards" });
       box
         .animate(
           [
@@ -348,40 +353,75 @@ function ZoomWindow({
         .finished.then(finish, finish);
       return;
     }
-    c.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: ms(ZOOM.close) * 0.3,
-      fill: "forwards",
-    });
-    if (reduced) {
+    const fadeOnly = () => {
+      sc.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" });
+      c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" });
       g.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 150,
+        duration: 180,
         fill: "forwards",
       }).finished.then(finish, finish);
-      return;
-    }
-    // where the card is: the rectangle it had when it was tapped (the page cannot scroll while a window is open); gone = fade out in place
-    const r = o?.el.isConnected ? o.rect : null;
-    const f = box.getBoundingClientRect();
-    const to = r ?? {
-      left: f.left + f.width * 0.45,
-      top: f.top + f.height * 0.45,
-      width: f.width * 0.1,
-      height: f.height * 0.1,
     };
-    const end = matrix(
-      to.left + to.width / 2 - (f.left + f.width / 2),
-      to.top + to.height / 2 - (f.top + f.height / 2),
-      to.width / f.width,
-      to.height / f.height,
-    );
-    g.style.willChange = "transform";
-    g.animate(
-      [
-        { transform: REST, opacity: 1 },
-        { transform: end, opacity: r ? 0.55 : 0 },
-      ],
-      { duration: ms(ZOOM.close), easing: ease, fill: "forwards" },
-    ).finished.then(finish, finish);
+    // shrink onto the card where it is NOW (it may have moved since the tap: refresh, data update, resize)
+    const shrinkTo = (to: DOMRect) => {
+      const f = box.getBoundingClientRect();
+      const end = matrix(
+        to.left + to.width / 2 - (f.left + f.width / 2),
+        to.top + to.height / 2 - (f.top + f.height / 2),
+        to.width / f.width,
+        to.height / f.height,
+      );
+      sc.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms(ZOOM.close), fill: "forwards" });
+      c.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: ms(ZOOM.close) * 0.3,
+        fill: "forwards",
+      });
+      g.style.willChange = "transform";
+      g.animate(
+        [
+          { transform: REST, opacity: 1 },
+          { transform: end, opacity: 0.55 },
+        ],
+        { duration: ms(ZOOM.close), easing: ease, fill: "forwards" },
+      ).finished.then(finish, finish);
+    };
+    const el = o?.el;
+    const visible = (r: DOMRect) =>
+      r.width > 0 &&
+      r.height > 0 &&
+      r.bottom > 0 &&
+      r.top < window.innerHeight &&
+      r.right > 0 &&
+      r.left < window.innerWidth;
+    // no tap at all (the page was refreshed with the window open): fade, never a made-up origin
+    if (reduced || !o) return fadeOnly();
+    // the card was re-created while the window was open (data refresh): go back to where it was tapped, corrected for any scroll since
+    if (!el?.isConnected) {
+      const moved = new DOMRect(
+        o.rect.left - (window.scrollX - o.sx),
+        o.rect.top - (window.scrollY - o.sy),
+        o.rect.width,
+        o.rect.height,
+      );
+      return visible(moved) ? shrinkTo(moved) : fadeOnly();
+    }
+    const now = el.getBoundingClientRect();
+    if (visible(now)) return shrinkTo(now);
+    // the card is off screen (the page scrolled): bring it into view smoothly first, then shrink into it
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+    let tries = 0;
+    let last = "";
+    const wait = window.setInterval(() => {
+      const r = el.getBoundingClientRect();
+      const key = `${Math.round(r.top)}:${Math.round(r.left)}`;
+      tries++;
+      // scrolling is over when the card stopped moving (or after ~1 s)
+      if ((key === last && visible(r)) || tries > 20) {
+        window.clearInterval(wait);
+        if (visible(r)) shrinkTo(r);
+        else fadeOnly();
+      }
+      last = key;
+    }, 50);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [present]);
 

@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { type FieldSource, liveStamp, notLiveLabel, shown } from "@/lib/pulse/not-live";
+import {
+  type FieldSource,
+  checkingLabel,
+  checkingTip,
+  liveStamp,
+  notLiveLabel,
+  shortSource,
+  shown,
+} from "@/lib/pulse/not-live";
 
 /** The one grey pill used everywhere a number has no live source: "Not live · G-Tech". */
 export function NotLivePill({
@@ -13,8 +21,28 @@ export function NotLivePill({
 }) {
   if (source.status !== "not_live") return null;
   return (
-    <span className={`chip not-live-chip ${className}`} title={why || undefined} data-not-live>
-      {notLiveLabel(source)}
+    <span
+      className={`chip not-live-chip ${className}`}
+      title={why ? `${notLiveLabel(source)}. ${why}` : notLiveLabel(source)}
+      data-not-live
+    >
+      <span className="nl-full">{notLiveLabel(source)}</span>
+      <span className="nl-short" aria-hidden="true">
+        {shortSource(source.source)}
+      </span>
+    </span>
+  );
+}
+
+/** The small amber tag on a number that is live but still in the check week: "Live · checking" (phone: "Checking"). */
+export function CheckingPill({ source, className = "" }: { source: FieldSource; className?: string }) {
+  if (source.status !== "checking") return null;
+  return (
+    <span className={`chip checking-chip ${className}`} title={checkingTip(source)} data-checking>
+      <span className="nl-full">{checkingLabel}</span>
+      <span className="nl-short" aria-hidden="true">
+        Checking
+      </span>
     </span>
   );
 }

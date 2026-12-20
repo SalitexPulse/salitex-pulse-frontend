@@ -280,6 +280,18 @@ async function call<T = Record<string, unknown>>(
   }
   return data as T;
 }
+/** The server's database is over its plan limit or not reachable (answers 503 with code db_quota / db_down). Signed-in numbers stay as they were, marked Paused. */
+export const dbPaused = (e: unknown) =>
+  e instanceof ApiError && e.status === 503 && ["db_quota", "db_down"].includes(String(e.data["code"]));
+/** One honest line for a failed load; never the server's raw text. */
+export const loadErrorText = (e: unknown) =>
+  e instanceof ApiError && e.status === 503 && e.data["code"] === "db_quota"
+    ? "Numbers paused: database limit reached"
+    : e instanceof ApiError && e.status === 503 && e.data["code"] === "db_down"
+      ? "Numbers paused: database not reachable"
+      : e instanceof Error
+        ? e.message
+        : "Please try again.";
 /** GET a JSON answer from the STL server (same address, session cookie). Throws ApiError. */
 export const apiGet = <T>(path: string) => call<T>("GET", path);
 export function getSavedOwner(): Owner | null {
@@ -393,6 +405,27 @@ export async function logout() {
   }
   saveOwner(null);
   clearDeviceData();
+  try {
+    sessionStorage.setItem(NO_AUTO, "1");
+  } catch {
+    /* private mode */
+  }
+}
+const NO_AUTO = "pulse-no-auto-face";
+/** True right after the person signed out on purpose: the sign-in must not open the passkey prompt by itself then. */
+export function noAutoFace(): boolean {
+  try {
+    return sessionStorage.getItem(NO_AUTO) === "1";
+  } catch {
+    return false;
+  }
+}
+export function clearNoAutoFace() {
+  try {
+    sessionStorage.removeItem(NO_AUTO);
+  } catch {
+    /* private mode */
+  }
 }
 export async function verifyCurrentPin(pin: string) {
   await call("POST", "/api/pin/verify", { pin });
@@ -411,21 +444,29 @@ export const removeDevice = async (id: string) => {
 };
 export async function passkeyLogin(): Promise<Owner> {
   const { startAuthentication } = await import("@simplewebauthn/browser");
-  const optionsJSON = await call<Parameters<typeof startAuthentication>[0]["optionsJSON"]>(
-    "POST",
-    "/api/passkey/login/options",
-  );
+  // the server wraps the options: { options: {...} }
+  const { options: optionsJSON } = await call<{
+    options: Parameters<typeof startAuthentication>[0]["optionsJSON"];
+  }>("POST", "/api/passkey/login/options");
   let response;
   try {
     response = await startAuthentication({ optionsJSON });
   } catch (e) {
     throw new ApiError(biometricError(e instanceof Error ? e.name : ""), 0);
   }
-  const data = await call<{ user: { name: string; role: string } }>(
-    "POST",
-    "/api/passkey/login/verify",
-    { response },
-  );
+  let data: { user: { name: string; role: string } };
+  try {
+    data = await call<{ user: { name: string; role: string } }>(
+      "POST",
+      "/api/passkey/login/verify",
+      { response },
+    );
+  } catch (e) {
+    // the server does not know this key any more: stop asking for it on this device
+    if (e instanceof ApiError && e.status === 401) store.del(FACE_HINT);
+    throw e;
+  }
+  store.set(FACE_HINT, "1");
   const owner = toOwner(data.user, "passkey", Date.now());
   saveOwner(owner);
   void getMe().catch(() => {});
@@ -434,11 +475,9 @@ export async function passkeyLogin(): Promise<Owner> {
 export async function passkeyRegister(pin: string | undefined, deviceName: string) {
   if (!current) throw new ApiError("Sign in first", 401);
   const { startRegistration } = await import("@simplewebauthn/browser");
-  const optionsJSON = await call<Parameters<typeof startRegistration>[0]["optionsJSON"]>(
-    "POST",
-    "/api/passkey/register/options",
-    pin ? { pin } : {},
-  );
+  const { options: optionsJSON } = await call<{
+    options: Parameters<typeof startRegistration>[0]["optionsJSON"];
+  }>("POST", "/api/passkey/register/options", pin ? { pin } : {});
   let response;
   try {
     response = await startRegistration({ optionsJSON });

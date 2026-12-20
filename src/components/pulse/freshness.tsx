@@ -61,6 +61,23 @@ export function Freshness({
   );
 }
 
+/** The database is over its limit (or not reachable): the numbers on screen are the last good ones. Amber, never "live". */
+export function PausedChip({ at }: { at: string | number | Date | null | undefined }) {
+  return (
+    <span
+      className="chip fresh-chip late"
+      role="status"
+      aria-live="polite"
+      title="Numbers are paused: the database limit is reached. They come back by themselves."
+    >
+      <span className="fresh-dot">
+        <i />
+      </span>
+      {at ? `Paused · last good ${clock(at)}` : "Numbers paused"}
+    </span>
+  );
+}
+
 /** Full-width note under the header when numbers are old or the phone is offline. */
 export function FreshnessBanner({
   takenAt,

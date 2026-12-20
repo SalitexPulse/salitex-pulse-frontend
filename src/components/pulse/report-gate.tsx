@@ -4,6 +4,7 @@ import { Hourglass, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScreenSkeleton } from "./skeleton";
 import { reportMissing, reportQuery } from "@/data/report";
+import { dbPaused, loadErrorText } from "@/data/api";
 
 /** Screens drawn from Rasheed's daily report. They show nothing until the server has sent it. */
 export const REPORT_SCREENS = ["today", "sales", "ads", "bestsellers", "stock"];
@@ -17,13 +18,17 @@ export function ReportGate({ children }: { children: ReactNode }) {
   return (
     <div className="report-wait" role="status">
       <Hourglass size={26} aria-hidden="true" />
-      <h3>{empty ? "Waiting for the daily report" : "Could not load your numbers"}</h3>
+      <h3>
+        {empty
+          ? "Waiting for the daily report"
+          : dbPaused(q.error)
+            ? "Numbers paused"
+            : "Could not load your numbers"}
+      </h3>
       <p>
         {empty
           ? "It has not been loaded yet. It will appear here as soon as it is."
-          : q.error instanceof Error
-            ? q.error.message
-            : "Please try again."}
+          : loadErrorText(q.error)}
       </p>
       <Button variant="outline" size="sm" className="pulse-button" onClick={() => void q.refetch()}>
         <RefreshCw size={13} /> Try again
