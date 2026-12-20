@@ -1,10 +1,9 @@
 // Charts that need a shape the portal did not have yet (calendar, bullet, treemap, funnel, scatter).
 // Built on Nivo, with one theme so they look like the Recharts line and area charts: same fonts,
 // same ink, same glass tooltip, same calm motion.
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ResponsiveBullet } from "@nivo/bullet";
 import { ResponsiveTreeMap } from "@nivo/treemap";
-import { ResponsiveFunnel } from "@nivo/funnel";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from "recharts";
 import { money } from "@/data/queries";
 import { Tip } from "./tip";
@@ -370,31 +369,72 @@ export function ValueTree({
   );
 }
 
-/** Orders step by step: how many reach each stage. */
+/**
+ * Orders step by step: how many reach each stage.
+ * Frosted glass bands stacked top to bottom, widest at the top; each band opens a short
+ * rich tip on hover or keyboard focus, and a soft coloured glow sits behind the glass.
+ */
 export function OrderFunnel({ steps }: { steps: { id: string; label: string; value: number }[] }) {
   if (steps.length < 2) return <p className="spark-empty">The funnel appears once the steps are connected.</p>;
+  const top = Math.max(...steps.map((s) => s.value), 1);
+  const first = steps[0]?.value ?? 0;
+  const fmt = (v: number) => v.toLocaleString("en-PK");
+  // band width in % of the card: the top step is the widest, a smaller step is narrower
+  const widthOf = (v: number) => 34 + 50 * Math.max(0, Math.min(1, v / top));
+  const bands = steps.map((s, i) => {
+    const wTop = widthOf(s.value);
+    const wBot = i === steps.length - 1 ? Math.max(26, wTop * 0.82) : widthOf(steps[i + 1]?.value ?? 0);
+    const clip = `polygon(${(50 - wTop / 2).toFixed(2)}% 0, ${(50 + wTop / 2).toFixed(2)}% 0, ${(50 + wBot / 2).toFixed(2)}% 100%, ${(50 - wBot / 2).toFixed(2)}% 100%)`;
+    return {
+      ...s,
+      clip,
+      color: CHART_COLORS[i % CHART_COLORS.length] ?? "var(--emerald)",
+      share: first > 0 ? Math.round((s.value / first) * 100) : null,
+    };
+  });
   return (
-    <div className="nivo-box funnel-box">
-      <ResponsiveFunnel
-        data={steps}
-        margin={{ top: 4, right: 60, bottom: 4, left: 60 }}
-        direction="vertical"
-        colors={CHART_COLORS}
-        borderWidth={3}
-        borderColor="rgba(255, 255, 255, 0.9)"
-        labelColor="#ffffff"
-        beforeSeparatorLength={6}
-        afterSeparatorLength={6}
-        valueFormat={(v) => `${v.toLocaleString("en-PK")} orders`}
-        theme={CHART_THEME}
-        {...MOTION}
-        tooltip={({ part }) => (
-          <div className="chart-tooltip">
-            <strong>{String(part.data.label ?? part.data.id)}</strong>
-            <span>{part.formattedValue}</span>
-          </div>
-        )}
-      />
+    <div
+      className="funnel-box funnel-glass"
+      role="group"
+      aria-label={`Order funnel: ${bands.map((b) => `${b.label} ${fmt(b.value)} orders`).join(", ")}`}
+    >
+      <div className="funnel-glow" aria-hidden="true" />
+      {bands.map((b, i) => (
+        <div className="funnel-row" key={b.id}>
+          <span className="funnel-rim" style={{ clipPath: b.clip }} aria-hidden="true" />
+          <Tip
+            className="funnel-tipwrap"
+            size="rich"
+            focusable={false}
+            side={i === bands.length - 1 ? "top" : "bottom"}
+            label={
+              <>
+                <strong>{b.label}</strong>
+                <span>
+                  {fmt(b.value)} orders
+                  {b.share != null ? ` · ${b.share}% of ${steps[0]!.label.toLowerCase()}` : ""}
+                </span>
+                <span>
+                  Step {i + 1} of {bands.length}
+                </span>
+              </>
+            }
+          >
+            <button
+              type="button"
+              className="funnel-layer"
+              style={{ clipPath: b.clip, "--c": b.color } as CSSProperties}
+              aria-label={`${b.label}: ${fmt(b.value)} orders${
+                b.share != null ? `, ${b.share}% of the first step` : ""
+              }`}
+            >
+              <span className="funnel-label">{b.label}</span>
+              <strong className="funnel-value">{fmt(b.value)}</strong>
+              <small>orders</small>
+            </button>
+          </Tip>
+        </div>
+      ))}
     </div>
   );
 }
@@ -554,7 +594,7 @@ export function CollectionPie({
   return (
     <div className="pie-wrap" style={{ width: size, height: size }}>
       <svg
-        viewBox="0 0 200 200"
+        viewBox="-20 -20 240 240"
         width={size}
         height={size}
         role="group"
