@@ -12,6 +12,7 @@ export function Tip({
   align = "center",
   side = "top",
   focusable = true,
+  className = "",
 }: {
   label: ReactNode;
   children: ReactNode;
@@ -21,11 +22,13 @@ export function Tip({
   side?: "top" | "bottom";
   /** false when the child is already a button or a link (it gets the focus itself) */
   focusable?: boolean;
+  /** extra class on the wrapper, when the tip has to fill a grid or flex cell */
+  className?: string;
 }) {
   const id = useId();
   return (
     <span
-      className={`tip tip-${size} tip-${align} tip-${side}`}
+      className={`tip tip-${size} tip-${align} tip-${side} ${className}`.trim()}
       tabIndex={focusable ? 0 : undefined}
       aria-describedby={id}
     >
